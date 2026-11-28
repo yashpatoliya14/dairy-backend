@@ -30,29 +30,30 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.51',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.52',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 53,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 54,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.51',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.52',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.0.51 Update Available! 🚀',
+        'DairyDesk v1.0.52 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Search: numbers find the customer number, text finds the name\n' +
-          '• Simpler account balance: previous due/advance, bill, paid, carry forward\n' +
-          '• Customer page milk entry uses the new entry box\n' +
-          '• Cleaner Messages page with Entries Done / Sent tabs\n' +
-          '• Release APK: DairyDesk_v1.0.51_Update.apk',
+        '• Month calendar view of milk entries with the bill on top\n' +
+          '• Balance Overview on customer and bill pages\n' +
+          '• New entry sheet: multiple other items, Save Items Only\n' +
+          '• Same modern calendar everywhere, loading line on date switch\n' +
+          '• Simple Select all for WhatsApp messages\n' +
+          '• Release APK: DairyDesk_v1.0.52_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.51/DairyDesk_v1.0.51_Update.apk',
+        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.52/DairyDesk_v1.0.52_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
       publishedAt: new Date().toISOString(),
     };
