@@ -30,28 +30,27 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.56',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.57',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 58,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 59,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.56',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.57',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.0.56 Update Available! 🚀',
+        'DairyDesk v1.0.57 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• New Plan details in Settings: see your plan and WhatsApp messages used this month\n' +
-          '• 30-day free trial with all features (300 messages a month)\n' +
-          '• Contact to upgrade your plan right from Settings\n' +
-          '• Release APK: DairyDesk_v1.0.56_Update.apk',
+        '• New Send PDF button: share the monthly milk card as a PDF on WhatsApp\n' +
+          '• Modern milk card with daily liters, totals, paid and balance\n' +
+          '• Release APK: DairyDesk_v1.0.57_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.56/DairyDesk_v1.0.56_Update.apk',
+        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.57/DairyDesk_v1.0.57_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
       publishedAt: new Date().toISOString(),
     };
