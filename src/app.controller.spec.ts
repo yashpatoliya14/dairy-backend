@@ -19,15 +19,15 @@ describe('AppController', () => {
 
   describe('version check', () => {
     it('detects update available when client version is older than latest', () => {
-      const res = appController.getAppVersion('1.0.53', '55');
+      const res = appController.getAppVersion('1.0.54', '56');
       expect(res.isUpdateAvailable).toBe(true);
       expect(res.mustForceUpdate).toBe(true);
-      expect(res.latestVersion).toBe('1.0.54');
-      expect(res.downloadUrl).toContain('DairyDesk_v1.0.54_Update.apk');
+      expect(res.latestVersion).toBe('1.0.55');
+      expect(res.downloadUrl).toContain('DairyDesk_v1.0.55_Update.apk');
     });
 
     it('returns isUpdateAvailable false when client is on latest version', () => {
-      const res = appController.getAppVersion('1.0.54', '56');
+      const res = appController.getAppVersion('1.0.55', '57');
       expect(res.isUpdateAvailable).toBe(false);
       expect(res.mustForceUpdate).toBe(false);
     });
