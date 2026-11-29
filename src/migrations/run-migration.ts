@@ -85,6 +85,8 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_qr boolean NOT NULL DEFAULT false;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_month varchar(7);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_used integer NOT NULL DEFAULT 0;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
 
     -- Ensure milk_entries cascades on customer delete
     ALTER TABLE public.milk_entries DROP CONSTRAINT IF EXISTS milk_entries_cid_foreign;

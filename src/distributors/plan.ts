@@ -17,6 +17,14 @@ export const PLAN_RATES = {
   qr: { price: 100, messages: 0 }, // ₹1/customer: month-end statement becomes a QR photo
 } as const;
 
+// Billing period in months -> discount on the monthly price. Quota is always per month.
+export const PLAN_PERIODS: Record<number, { label: string; discount: number }> = {
+  1: { label: 'Monthly', discount: 0 },
+  3: { label: 'Quarterly', discount: 0.05 },
+  6: { label: '6 months', discount: 0.1 },
+  12: { label: 'Yearly', discount: 2 / 12 }, // 2 months free
+};
+
 export type PlanFeature = keyof typeof PLAN_RATES;
 export type MessageKind = 'daily' | 'bill';
 
@@ -26,6 +34,8 @@ export interface PlanFields {
   planWeekly?: boolean;
   planBiweekly?: boolean;
   planQr?: boolean;
+  planPeriodMonths?: number;
+  planStartedAt?: Date | string | null;
   createdAt?: Date | string | null;
   quotaMonth?: string | null;
   quotaUsed?: number;
@@ -36,11 +46,13 @@ export function quotaMonthOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
 }
 
-/** Price, quota, WhatsApp cost and margin for a paid plan. */
+/** Price, quota, WhatsApp cost and margin for a paid plan (per month, and for the billing period). */
 export function planPrice(
   customers: number,
   f: Pick<PlanFields, 'planDaily' | 'planWeekly' | 'planBiweekly' | 'planQr'>,
+  months = 1,
 ) {
+  const discount = PLAN_PERIODS[months]?.discount ?? 0;
   const blocks = customers / 100;
   const picked: PlanFeature[] = ['monthly'];
   if (f.planBiweekly) picked.push('biweekly');
@@ -53,12 +65,19 @@ export function planPrice(
   // QR replaces the text month-end statement, so it costs the difference per customer.
   const cost = quota * MSG_COST + (f.planQr ? customers * (QR_MSG_COST - MSG_COST) : 0);
   const round = (n: number) => Math.round(n * 100) / 100;
+  const periodPrice = Math.round(price * months * (1 - discount));
+  const monthly = periodPrice / months;
   return {
-    price: round(price),
+    listPrice: round(price), // per month before discount
+    price: round(monthly), // effective per month
     quota,
     whatsappCost: round(cost),
-    margin: round(price - cost),
-    marginPercent: price ? Math.round(((price - cost) / price) * 100) : 0,
+    margin: round(monthly - cost),
+    marginPercent: monthly ? Math.round(((monthly - cost) / monthly) * 100) : 0,
+    periodMonths: months,
+    periodPrice,
+    periodSavings: round(price * months - periodPrice),
+    periodMargin: round(periodPrice - cost * months),
   };
 }
 
@@ -71,7 +90,11 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const status = paid ? 'active' : now < trialEndsAt ? 'trial' : 'expired';
   const month = quotaMonthOf(now);
   const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;
-  const pricing = paid ? planPrice(d.planCustomers!, d) : null;
+  const months = PLAN_PERIODS[d.planPeriodMonths ?? 1] ? (d.planPeriodMonths ?? 1) : 1;
+  const pricing = paid ? planPrice(d.planCustomers!, d, months) : null;
+  const started = d.planStartedAt ? new Date(d.planStartedAt) : null;
+  const renewsAt = paid && started ? new Date(started) : null;
+  renewsAt?.setMonth(renewsAt.getMonth() + months);
   const all = status === 'trial';
 
   return {
@@ -92,6 +115,12 @@ export function planSummary(d: PlanFields, now = new Date()) {
     whatsappCost: pricing?.whatsappCost ?? 0,
     margin: pricing?.margin ?? 0,
     marginPercent: pricing?.marginPercent ?? 0,
+    periodMonths: months,
+    periodLabel: PLAN_PERIODS[months].label,
+    periodPrice: pricing?.periodPrice ?? 0,
+    periodSavings: pricing?.periodSavings ?? 0,
+    periodMargin: pricing?.periodMargin ?? 0,
+    renewsAt: renewsAt?.toISOString() ?? null,
   };
 }
 

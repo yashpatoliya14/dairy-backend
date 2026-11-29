@@ -6,7 +6,7 @@ import { Customer } from '../entities/customer.entity.js';
 import { User } from '../entities/user.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
-import { PLAN_SLABS, planSummary } from './plan.js';
+import { PLAN_PERIODS, PLAN_SLABS, planSummary } from './plan.js';
 
 export interface UpdatePlanBody {
   customers: number | null;
@@ -14,6 +14,7 @@ export interface UpdatePlanBody {
   weekly?: boolean;
   biweekly?: boolean;
   qr?: boolean;
+  periodMonths?: number;
 }
 
 export interface CustomerFilterQuery {
@@ -586,6 +587,19 @@ export class DistributorsService {
     if (!distributor) {
       throw new NotFoundException(`Distributor with ID ${did} not found`);
     }
+    const periodMonths = body.periodMonths ?? 1;
+    if (!PLAN_PERIODS[periodMonths]) {
+      throw new BadRequestException(`periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`);
+    }
+    // A new paid plan or a different slab/period starts a fresh billing period today.
+    if (
+      customers !== null &&
+      (customers !== distributor.planCustomers || periodMonths !== distributor.planPeriodMonths || !distributor.planStartedAt)
+    ) {
+      distributor.planStartedAt = new Date();
+    }
+    if (customers === null) distributor.planStartedAt = null;
+    distributor.planPeriodMonths = periodMonths;
     distributor.planCustomers = customers;
     distributor.planDaily = body.daily === true;
     distributor.planWeekly = body.weekly === true;

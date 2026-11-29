@@ -44,6 +44,13 @@ export class Distributor {
   @Property({ type: 'boolean', fieldName: 'plan_qr', default: false })
   planQr?: boolean = false;
 
+  /** Billing period in months: 1, 3, 6 or 12. */
+  @Property({ type: 'integer', fieldName: 'plan_period_months', default: 1 })
+  planPeriodMonths?: number = 1;
+
+  @Property({ type: 'datetime', fieldName: 'plan_started_at', nullable: true })
+  planStartedAt?: Date | null;
+
   @Property({ type: 'string', fieldName: 'quota_month', nullable: true })
   quotaMonth?: string | null;
 

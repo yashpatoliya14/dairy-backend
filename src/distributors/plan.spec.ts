@@ -6,8 +6,8 @@ const old = new Date('2026-01-01T00:00:00Z');
 
 describe('plan', () => {
   it('monthly-only 100 customers = 100 messages, ₹99', () => {
-    expect(planPrice(100, {})).toEqual({
-      price: 99, quota: 100, whatsappCost: 15, margin: 84, marginPercent: 85,
+    expect(planPrice(100, {})).toMatchObject({
+      price: 99, quota: 100, whatsappCost: 15, margin: 84, marginPercent: 85, periodPrice: 99,
     });
   });
 
@@ -16,6 +16,21 @@ describe('plan', () => {
     expect(p.price).toBe((99 + 99 + 899 + 100) * 2);
     expect(p.quota).toBe((100 + 300 + 3000) * 2);
     expect(p.whatsappCost).toBe(6800 * 0.15 + 200 * 0.6);
+  });
+
+  it('longer periods discount the bill but keep a monthly quota', () => {
+    expect(planPrice(100, {}, 3).periodPrice).toBe(282); // 297 - 5%
+    expect(planPrice(100, {}, 6).periodPrice).toBe(535); // 594 - 10%
+    const year = planPrice(100, {}, 12);
+    expect(year.periodPrice).toBe(990); // 2 months free
+    expect(year.quota).toBe(100);
+    expect(year.periodMargin).toBe(990 - 15 * 12);
+  });
+
+  it('renewal date follows the period', () => {
+    const p = planSummary({ createdAt: old, planCustomers: 100, planPeriodMonths: 6, planStartedAt: '2027-01-15T00:00:00Z' }, now);
+    expect(p.renewsAt?.slice(0, 7)).toBe('2027-07');
+    expect(p.periodLabel).toBe('6 months');
   });
 
   it('trial gives everything with 300 messages for 30 days, then expires', () => {
