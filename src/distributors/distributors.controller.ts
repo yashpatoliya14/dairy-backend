@@ -11,6 +11,7 @@ import {
   DistributorsService,
   CustomerFilterQuery,
 } from './distributors.service.js';
+import type { UpdatePlanBody } from './distributors.service.js';
 import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
 
 @Controller('distributors')
@@ -61,6 +62,11 @@ export class DistributorsController {
   ) {
     const isActive = body?.isActive === true;
     return this.distributorsService.updateStatus(did, isActive);
+  }
+
+  @Patch(':did/plan')
+  updatePlan(@Param('did') did: string, @Body() body: UpdatePlanBody) {
+    return this.distributorsService.updatePlan(did, body);
   }
 
   @Get()

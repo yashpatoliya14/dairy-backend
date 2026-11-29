@@ -8,6 +8,7 @@ import { PaymentEntry } from '../entities/payment-entry.entity.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DistributorsService } from './distributors.service.js';
 import { DistributorsController } from './distributors.controller.js';
+import { PlanService } from './plan.service.js';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { DistributorsController } from './distributors.controller.js';
     AuthModule,
   ],
   controllers: [DistributorsController],
-  providers: [DistributorsService],
-  exports: [MikroOrmModule, DistributorsService],
+  providers: [DistributorsService, PlanService],
+  exports: [MikroOrmModule, DistributorsService, PlanService],
 })
 export class DistributorsModule {}

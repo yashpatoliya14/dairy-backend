@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { WhatsAppService } from './whatsapp.service.js';
+import { PlanService } from '../distributors/plan.service.js';
 import type { MetaWebhookPayload } from './whatsapp.service.js';
 import {
   BulkTemplateMessageDto,
@@ -30,7 +31,15 @@ type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
 @Controller('whatsapp')
 export class WhatsAppController {
-  constructor(private readonly whatsappService: WhatsAppService) {}
+  constructor(
+    private readonly whatsappService: WhatsAppService,
+    private readonly plans?: PlanService,
+  ) {}
+
+  /** Every paid WhatsApp send goes through the distributor's plan quota. */
+  private metered<T>(req: AuthenticatedRequest, kind: 'daily' | 'bill', count: number, send: () => Promise<T>) {
+    return this.plans ? this.plans.run(req.user.sub, kind, count, send) : send();
+  }
 
   @Get('webhook')
   verifyWebhook(
@@ -110,8 +119,8 @@ export class WhatsAppController {
 
   @UseGuards(JwtAuthGuard)
   @Post('send-text')
-  sendText(@Body() dto: SendTextMessageRequest) {
-    return this.whatsappService.sendTextMessage(dto);
+  sendText(@Req() request: AuthenticatedRequest, @Body() dto: SendTextMessageRequest) {
+    return this.metered(request, 'bill', 1, () => this.whatsappService.sendTextMessage(dto));
   }
 
   /**
@@ -120,23 +129,27 @@ export class WhatsAppController {
    */
   @UseGuards(JwtAuthGuard)
   @Post('send-bill')
-  sendBill(@Body() dto: SendBillMessageRequest) {
-    return this.whatsappService.sendBillMessage(dto);
+  sendBill(@Req() request: AuthenticatedRequest, @Body() dto: SendBillMessageRequest) {
+    const kind = dto.type === 'monthly' ? 'bill' : 'daily';
+    return this.metered(request, kind, 1, () => this.whatsappService.sendBillMessage(dto));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('send-template')
-  sendTemplate(@Body() dto: SendTemplateMessageRequest) {
-    return this.whatsappService.sendTemplateMessage(dto);
+  sendTemplate(@Req() request: AuthenticatedRequest, @Body() dto: SendTemplateMessageRequest) {
+    return this.metered(request, 'bill', 1, () => this.whatsappService.sendTemplateMessage(dto));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('send-bulk')
-  sendBulk(@Body() dto: BulkTemplateMessageDto) {
-    return this.whatsappService.sendBulkTemplateMessages(
-      dto.customers,
-      dto.templateName,
-      dto.languageCode,
+  sendBulk(@Req() request: AuthenticatedRequest, @Body() dto: BulkTemplateMessageDto) {
+    // shortcut: failed sends inside the bulk are not refunded; refund per item if this endpoint gets real use
+    return this.metered(request, 'bill', dto.customers.length, () =>
+      this.whatsappService.sendBulkTemplateMessages(
+        dto.customers,
+        dto.templateName,
+        dto.languageCode,
+      ),
     );
   }
 

@@ -27,4 +27,26 @@ export class Distributor {
     nullable: true,
   })
   createdAt?: Date = new Date();
+
+  /** Paid plan customer slab (100..900); null = free trial / no plan. */
+  @Property({ type: 'integer', fieldName: 'plan_customers', nullable: true })
+  planCustomers?: number | null;
+
+  @Property({ type: 'boolean', fieldName: 'plan_daily', default: false })
+  planDaily?: boolean = false;
+
+  @Property({ type: 'boolean', fieldName: 'plan_weekly', default: false })
+  planWeekly?: boolean = false;
+
+  @Property({ type: 'boolean', fieldName: 'plan_biweekly', default: false })
+  planBiweekly?: boolean = false;
+
+  @Property({ type: 'boolean', fieldName: 'plan_qr', default: false })
+  planQr?: boolean = false;
+
+  @Property({ type: 'string', fieldName: 'quota_month', nullable: true })
+  quotaMonth?: string | null;
+
+  @Property({ type: 'integer', fieldName: 'quota_used', default: 0 })
+  quotaUsed?: number = 0;
 }

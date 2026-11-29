@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { planBlockReason, planPrice, planSummary, quotaMonthOf } from './plan.js';
+
+const now = new Date('2027-03-01T10:00:00Z');
+const old = new Date('2026-01-01T00:00:00Z');
+
+describe('plan', () => {
+  it('monthly-only 100 customers = 100 messages, ₹99', () => {
+    expect(planPrice(100, {})).toEqual({
+      price: 99, quota: 100, whatsappCost: 15, margin: 84, marginPercent: 85,
+    });
+  });
+
+  it('adds add-ons per 100 customers and charges QR difference', () => {
+    const p = planPrice(200, { planWeekly: true, planDaily: true, planQr: true });
+    expect(p.price).toBe((99 + 99 + 899 + 100) * 2);
+    expect(p.quota).toBe((100 + 300 + 3000) * 2);
+    expect(p.whatsappCost).toBe(6800 * 0.15 + 200 * 0.6);
+  });
+
+  it('trial gives everything with 300 messages for 30 days, then expires', () => {
+    const trial = planSummary({ createdAt: new Date('2027-02-10') }, now);
+    expect(trial.status).toBe('trial');
+    expect(trial.quota).toBe(300);
+    expect(trial.features.daily).toBe(true);
+
+    const expired = planSummary({ createdAt: old }, now);
+    expect(expired.status).toBe('expired');
+    expect(planBlockReason(expired, 'bill', 1)).toMatch(/trial has ended/);
+  });
+
+  it('blocks daily on a monthly plan and enforces quota', () => {
+    const month = quotaMonthOf(now);
+    const plan = planSummary({ createdAt: old, planCustomers: 100, quotaMonth: month, quotaUsed: 99 }, now);
+    expect(planBlockReason(plan, 'daily', 1)).toMatch(/not in your plan/);
+    expect(planBlockReason(plan, 'bill', 1)).toBeNull();
+    expect(planBlockReason(plan, 'bill', 2)).toMatch(/99\/100/);
+  });
+
+  it('accounts older than launch get 30 days from launch', () => {
+    const p = planSummary({ createdAt: old }, new Date('2026-12-20T00:00:00Z'));
+    expect(p.status).toBe('trial');
+  });
+
+  it('resets usage in a new month and ignores invalid slabs', () => {
+    expect(planSummary({ createdAt: old, planCustomers: 100, quotaMonth: '2027-02', quotaUsed: 100 }, now).used).toBe(0);
+    expect(planSummary({ createdAt: old, planCustomers: 150 }, now).status).toBe('expired');
+  });
+});

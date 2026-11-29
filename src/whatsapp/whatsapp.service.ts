@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  ForbiddenException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -7,6 +8,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { calculateEntryTotal, roundToCurrency } from '../customers/billing.utils.js';
+import { PlanService } from '../distributors/plan.service.js';
+import { planBlockReason, planSummary } from '../distributors/plan.js';
 
 export interface DailyMilkDeliveryParamsInput {
   customerName: string;
@@ -237,6 +240,7 @@ export class WhatsAppService {
     private readonly distributors: EntityRepository<Distributor>,
     @InjectRepository(User)
     private readonly users: EntityRepository<User>,
+    private readonly plans?: PlanService,
   ) {
     const apiUrl =
       this.config.get<string>('WHATSAPP_API_URL') ??
@@ -1158,6 +1162,8 @@ export class WhatsAppService {
       };
     }
 
+    await this.plans?.consume(distributor.did, 'daily');
+
     const em = this.customers.getEntityManager();
     const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
     const cleanDateStr = (dto.date || '').slice(0, 10);
@@ -1317,6 +1323,7 @@ export class WhatsAppService {
         };
       } catch (fallbackErr: unknown) {
         const finalError = this.errorMessage(fallbackErr);
+        await this.plans?.refund(distributor.did);
         await this.updateMessageStatus(userId, {
           customerId: customer.cid,
           date: dto.date,
@@ -1371,6 +1378,10 @@ export class WhatsAppService {
         ineligibleCount++;
       }
     }
+
+    // Fail fast before queuing; each send still reserves its own quota.
+    const blocked = this.plans && planBlockReason(planSummary(distributor), 'daily', eligibleCustomers.length);
+    if (blocked) throw new ForbiddenException(blocked);
 
     const jobId = `job_${Date.now()}_${randomUUID().slice(0, 8)}`;
     const job: BulkMessageJob = {

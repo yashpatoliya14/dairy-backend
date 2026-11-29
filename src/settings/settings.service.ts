@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
 import { Settings } from '../entities/settings.entity.js';
 import { User } from '../entities/user.entity.js';
+import { planSummary } from '../distributors/plan.js';
 
 const DEFAULT_LITERS = 1;
 const DEFAULT_PRICE = 0;
@@ -23,7 +24,7 @@ export class SettingsService {
   async get(userId: string) {
     const distributor = await this.distributorFor(userId);
     const settings = await this.settingsFor(distributor);
-    return this.serialize(settings);
+    return { ...this.serialize(settings), plan: planSummary(distributor) };
   }
 
   async update(

@@ -8,6 +8,7 @@ import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module.js';
+import { DistributorsModule } from '../distributors/distributors.module.js';
 import { CustomersController } from './customers.controller.js';
 import { CustomersService } from './customers.service.js';
 
@@ -17,6 +18,7 @@ import { CustomersService } from './customers.service.js';
     MikroOrmModule.forFeature([Customer, Distributor, User, MilkEntry, PaymentEntry]),
     SettingsModule,
     WhatsAppModule,
+    DistributorsModule,
   ],
   controllers: [CustomersController],
   providers: [CustomersService],

@@ -23,6 +23,7 @@ import { CreatePaymentEntryDto } from './dto/create-payment-entry.dto.js';
 import { CreateOtherItemDto } from './dto/create-other-item.dto.js';
 import { UpdateCustomerDto } from './dto/update-customer.dto.js';
 import { SendWhatsAppDto } from './dto/send-whatsapp.dto.js';
+import { PlanService } from '../distributors/plan.service.js';
 import { CustomersService } from './customers.service.js';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
@@ -32,7 +33,10 @@ type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 export class CustomersController {
   private readonly logger = new Logger(CustomersController.name);
 
-  constructor(private readonly customersService: CustomersService) {}
+  constructor(
+    private readonly customersService: CustomersService,
+    private readonly plans?: PlanService,
+  ) {}
 
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() dto: CreateCustomerDto) {
@@ -179,11 +183,9 @@ export class CustomersController {
     this.logger.log(
       `WhatsApp notify requested for customer ${customerId} by user ${request.user.sub}`,
     );
-    return this.customersService.notifyWhatsApp(
-      request.user.sub,
-      customerId,
-      dto,
-    );
+    const send = () =>
+      this.customersService.notifyWhatsApp(request.user.sub, customerId, dto);
+    return this.plans ? this.plans.run(request.user.sub, 'daily', 1, send) : send();
   }
 
   @Delete(':customerId')

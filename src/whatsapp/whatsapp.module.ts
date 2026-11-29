@@ -2,6 +2,7 @@
 import { ConfigModule } from '@nestjs/config';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { AuthModule } from '../auth/auth.module.js';
+import { DistributorsModule } from '../distributors/distributors.module.js';
 import { WhatsAppService } from './whatsapp.service.js';
 import { WhatsAppController } from './whatsapp.controller.js';
 import { DailyMessageLog } from '../entities/daily-message-log.entity.js';
@@ -14,6 +15,7 @@ import { User } from '../entities/user.entity.js';
   imports: [
     ConfigModule,
     AuthModule,
+    DistributorsModule,
     MikroOrmModule.forFeature([
       DailyMessageLog,
       Customer,

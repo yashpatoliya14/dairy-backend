@@ -77,6 +77,15 @@ export async function runMigration() {
     CREATE INDEX IF NOT EXISTS idx_other_items_dist_date ON public.other_item_entries (did, entry_date);
     CREATE INDEX IF NOT EXISTS idx_other_items_cust_date ON public.other_item_entries (cid, entry_date);
 
+    -- Subscription plan + monthly WhatsApp quota per distributor
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_customers integer;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_daily boolean NOT NULL DEFAULT false;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_weekly boolean NOT NULL DEFAULT false;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_biweekly boolean NOT NULL DEFAULT false;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_qr boolean NOT NULL DEFAULT false;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_month varchar(7);
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_used integer NOT NULL DEFAULT 0;
+
     -- Ensure milk_entries cascades on customer delete
     ALTER TABLE public.milk_entries DROP CONSTRAINT IF EXISTS milk_entries_cid_foreign;
     ALTER TABLE public.milk_entries ADD CONSTRAINT milk_entries_cid_foreign FOREIGN KEY (cid) REFERENCES public.customers(cid) ON DELETE CASCADE;

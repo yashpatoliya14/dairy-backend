@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
@@ -6,6 +6,15 @@ import { Customer } from '../entities/customer.entity.js';
 import { User } from '../entities/user.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
+import { PLAN_SLABS, planSummary } from './plan.js';
+
+export interface UpdatePlanBody {
+  customers: number | null;
+  daily?: boolean;
+  weekly?: boolean;
+  biweekly?: boolean;
+  qr?: boolean;
+}
 
 export interface CustomerFilterQuery {
   distributorId?: string;
@@ -106,6 +115,7 @@ export class DistributorsService {
         },
         customerCount: stats.total,
         activeCustomerCount: stats.active,
+        plan: planSummary(d),
       };
     });
   }
@@ -565,6 +575,24 @@ export class DistributorsService {
         ? `Distributor "${distributor.dairyName}" has been activated.`
         : `Distributor "${distributor.dairyName}" and all ${updatedCustomersCount} associated customers have been deactivated.`,
     };
+  }
+
+  async updatePlan(did: string, body: UpdatePlanBody) {
+    const customers = body?.customers ?? null;
+    if (customers !== null && !PLAN_SLABS.includes(customers)) {
+      throw new BadRequestException(`customers must be one of ${PLAN_SLABS.join(', ')} or null`);
+    }
+    const distributor = await this.distributors.findOne({ did });
+    if (!distributor) {
+      throw new NotFoundException(`Distributor with ID ${did} not found`);
+    }
+    distributor.planCustomers = customers;
+    distributor.planDaily = body.daily === true;
+    distributor.planWeekly = body.weekly === true;
+    distributor.planBiweekly = body.biweekly === true;
+    distributor.planQr = body.qr === true;
+    await this.distributors.getEntityManager().flush();
+    return { success: true, did, plan: planSummary(distributor) };
   }
 
   async listCustomers(filter: CustomerFilterQuery) {
