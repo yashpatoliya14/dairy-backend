@@ -30,27 +30,27 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.58',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.0.59',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 60,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 61,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.58',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.0.59',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.0.58 Update Available! 🚀',
+        'DairyDesk v1.0.59 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• WhatsApp and Send PDF buttons fit neatly on small screens\n' +
-          '• Entry dialog: clearer Save Items button\n' +
-          '• Release APK: DairyDesk_v1.0.58_Update.apk',
+        '• New payment dialog: Balance Overview with Add or Edit payment\n' +
+          '• Messages: tapping a customer no longer opens a details page\n' +
+          '• Release APK: DairyDesk_v1.0.59_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.58/DairyDesk_v1.0.58_Update.apk',
+        'https://github.com/yashpatoliya14/dairy/releases/download/v1.0.59/DairyDesk_v1.0.59_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
       publishedAt: new Date().toISOString(),
     };
