@@ -217,6 +217,25 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(execute.mock.calls[1][0]).not.toContain('milk_entries.liters + EXCLUDED.liters');
   });
 
+  it('applies a retried requestId once and answers with the current entry', async () => {
+    const fakeDistributor = { did: 'd1', user: { uid: 'u1' } };
+    mockUsersRepo.findOne.mockResolvedValue({ uid: 'u1' });
+    mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
+    mockCustomersRepo.findOne.mockResolvedValue({ cid: 'c1', distributor: fakeDistributor });
+    const execute = vi.fn()
+      .mockResolvedValueOnce([]) // ID already claimed: nothing written
+      .mockResolvedValueOnce([{ eid: 'e9', liters: '5', price: '60', total: '300' }]);
+    mockEntityManager.getConnection = vi.fn(() => ({ execute }));
+
+    const rid = '11111111-1111-4111-8111-111111111111';
+    const result = await service.createEntry('u1', 'c1', { entryDate: '2026-10-15', liters: 5, price: 60, requestId: rid });
+    expect(result).toEqual({ id: 'e9', entryDate: '2026-10-15', liters: 5, price: 60, total: 300 });
+    const [sql, params] = execute.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain('WHERE EXISTS (SELECT 1 FROM claim)');
+    expect(params[0]).toBe(rid);
+    expect(execute.mock.calls[1][0]).toMatch(/^SELECT/);
+  });
+
   it('deletes customer along with payments and entries without altering other numbers', async () => {
     const fakeUser = { uid: 'u1' };
     const fakeDistributor = { did: 'd1', user: fakeUser };

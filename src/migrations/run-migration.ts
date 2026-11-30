@@ -88,6 +88,13 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
 
+    -- Milk entry request IDs already applied, so app retries never add milk twice
+    CREATE TABLE IF NOT EXISTS public.entry_requests (
+      request_id uuid PRIMARY KEY,
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    DELETE FROM public.entry_requests WHERE created_at < now() - interval '90 days';
+
     -- Ensure milk_entries cascades on customer delete
     ALTER TABLE public.milk_entries DROP CONSTRAINT IF EXISTS milk_entries_cid_foreign;
     ALTER TABLE public.milk_entries ADD CONSTRAINT milk_entries_cid_foreign FOREIGN KEY (cid) REFERENCES public.customers(cid) ON DELETE CASCADE;

@@ -612,20 +612,36 @@ export class CustomersService {
     const newLiters = dto.mode === 'replace'
       ? 'EXCLUDED.liters'
       : 'milk_entries.liters + EXCLUDED.liters';
-    const rows = await this.entries.getEntityManager().getConnection().execute<
+    // With a requestId, claiming the ID and writing the entry is one statement, so both
+    // commit or neither does; a retry of an applied request writes nothing.
+    const claim = dto.requestId
+      ? 'WITH claim AS (INSERT INTO entry_requests (request_id) VALUES (?::uuid) ON CONFLICT DO NOTHING RETURNING 1) '
+      : '';
+    const connection = this.entries.getEntityManager().getConnection();
+    const rows = await connection.execute<
       Array<{ eid: string; liters: string | number; price: string | number; total: string | number }>
     >(
-      `INSERT INTO milk_entries (eid, cid, did, uid, entry_date, liters, price, total)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `${claim}INSERT INTO milk_entries (eid, cid, did, uid, entry_date, liters, price, total)
+       SELECT ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::date, ?::numeric, ?::numeric, ?::numeric
+       ${claim ? 'WHERE EXISTS (SELECT 1 FROM claim)' : ''}
        ON CONFLICT (cid, entry_date) DO UPDATE SET
          liters = ${newLiters},
          price = EXCLUDED.price,
          total = CASE WHEN ${newLiters} > 0 AND EXCLUDED.price > 0
                       THEN ROUND((${newLiters}) * EXCLUDED.price, 2) ELSE 0 END
        RETURNING eid, liters, price, total`,
-      [randomUUID(), customer.cid, distributor.did, userId, cleanDateStr, liters, price, total],
+      [
+        ...(dto.requestId ? [dto.requestId] : []),
+        randomUUID(), customer.cid, distributor.did, userId, cleanDateStr, liters, price, total,
+      ],
     );
-    const row = rows[0];
+    // Already applied: answer with the day's current entry, as the first call did.
+    const row = rows[0] ?? (await connection.execute<typeof rows>(
+      'SELECT eid, liters, price, total FROM milk_entries WHERE cid = ?::uuid AND entry_date = ?::date',
+      [customer.cid, cleanDateStr],
+    ))[0];
+    // Applied earlier, then deleted since: the request still succeeded.
+    if (!row) return { id: null, entryDate: cleanDateStr, liters: 0, price, total: 0 };
     return {
       id: row.eid,
       entryDate: cleanDateStr,

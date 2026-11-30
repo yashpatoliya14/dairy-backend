@@ -1,4 +1,4 @@
-﻿import { IsDateString, IsIn, IsNumber, IsOptional, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
 
 export class CreateMilkEntryDto {
   @IsDateString()
@@ -15,4 +15,9 @@ export class CreateMilkEntryDto {
   @IsOptional()
   @IsIn(['add', 'replace'])
   mode?: 'add' | 'replace';
+
+  /** Client-made ID; a retried request with the same ID is applied only once. */
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
 }
