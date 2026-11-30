@@ -28,6 +28,8 @@ export class AppService {
   private versionConfig: AppVersionInfo;
 
   constructor(private readonly configService?: ConfigService) {
+    // Dev runs on Render (which sets RENDER=true) and installs the dev-server APK; production runs on the VPS.
+    const isDev = this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
         this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.8',
@@ -51,12 +53,12 @@ export class AppService {
           '• A badge on the home screen shows entries still waiting to sync\n' +
           '• No popup after saving, so the next entry can start right away\n' +
           '• Saving an entry now gives a short vibration and a green tick\n' +
+          '• Future updates download inside the app\n' +
           '• Release APK: DairyDesk_v1.1.8_Update.apk',
-      // DEV build: APK on the dairy-dev apk-releases branch. Use the dairy repo URL when promoting to production.
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://raw.githubusercontent.com/yashpatoliya14/dairy-dev/apk-releases/DairyDesk_v1.1.8_Update.apk',
-      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '28.7 MB',
+        `https://raw.githubusercontent.com/yashpatoliya14/${isDev ? 'dairy-dev' : 'dairy'}/apk-releases/DairyDesk_v1.1.8_Update.apk`,
+      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '28.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
   }
