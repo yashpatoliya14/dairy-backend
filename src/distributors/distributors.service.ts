@@ -601,6 +601,7 @@ export class DistributorsService {
     if (customers === null) distributor.planStartedAt = null;
     distributor.planPeriodMonths = periodMonths;
     distributor.planCustomers = customers;
+    distributor.planTier = customers === null ? null : 'custom';
     distributor.planDaily = body.daily === true;
     distributor.planWeekly = body.weekly === true;
     distributor.planBiweekly = body.biweekly === true;

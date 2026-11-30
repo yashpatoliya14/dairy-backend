@@ -28,10 +28,22 @@ export const PLAN_PERIODS: Record<number, { label: string; discount: number }> =
   12: { label: 'Yearly', discount: 2 / 12 }, // 2 months free
 };
 
+// Fixed plans a dairy buys in the app; 'custom' uses PLAN_RATES/PLAN_PERIODS above.
+// Prices are per month; yearly billing takes the discount off 12 months.
+export const PLAN_TIERS = {
+  starter: { customers: 150, price: 150, weeklyPrice: null, yearlyDiscount: 0.1, bills: false },
+  standard: { customers: 300, price: 299, weeklyPrice: 399, yearlyDiscount: 0.15, bills: true },
+} as const;
+export type FixedTier = keyof typeof PLAN_TIERS;
+export type PlanTier = FixedTier | 'custom';
+export const isFixedTier = (t: unknown): t is FixedTier => t === 'starter' || t === 'standard';
+export const TIER_PERIODS = [1, 12];
+
 export type PlanFeature = keyof typeof PLAN_RATES;
 export type MessageKind = 'daily' | 'bill';
 
 export interface PlanFields {
+  planTier?: string | null;
   planCustomers?: number | null;
   planDaily?: boolean;
   planWeekly?: boolean;
@@ -68,6 +80,19 @@ export function planPrice(
   const quota = Math.ceil(picked.reduce((s, k) => s + PLAN_RATES[k].messages, 0) * blocks);
   // QR replaces the text month-end statement, so it costs the difference per customer.
   const cost = quota * MSG_COST + (f.planQr ? customers * (QR_MSG_COST - MSG_COST) : 0);
+  return priced(price, quota, cost, months, discount);
+}
+
+/** Price of a fixed plan. Weekly bills only exist on plans that send bills. */
+export function tierPrice(tier: FixedTier, weekly: boolean, months: number) {
+  const t = PLAN_TIERS[tier];
+  const wk = t.bills && weekly && t.weeklyPrice !== null;
+  const price = wk ? t.weeklyPrice! : t.price;
+  const quota = t.bills ? t.customers * (wk ? 4 : 1) : 0; // monthly bill + 3 weekly bills
+  return priced(price, quota, quota * MSG_COST, months, months === 12 ? t.yearlyDiscount : 0);
+}
+
+function priced(price: number, quota: number, cost: number, months: number, discount: number) {
   const round = (n: number) => Math.round(n * 100) / 100;
   const periodPrice = Math.round(price * months * (1 - discount));
   const monthly = periodPrice / months;
@@ -90,12 +115,17 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const signup = d.createdAt ? new Date(d.createdAt) : now;
   const created = signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup;
   const trialEndsAt = new Date(created.getTime() + TRIAL_DAYS * 86_400_000);
-  const paid = isPlanCustomers(d.planCustomers);
+  const tier = isFixedTier(d.planTier) ? PLAN_TIERS[d.planTier] : null;
+  const paid = !!tier || isPlanCustomers(d.planCustomers);
   const status = paid ? 'active' : now < trialEndsAt ? 'trial' : 'expired';
   const month = quotaMonthOf(now);
   const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;
   const months = PLAN_PERIODS[d.planPeriodMonths ?? 1] ? (d.planPeriodMonths ?? 1) : 1;
-  const pricing = paid ? planPrice(d.planCustomers!, d, months) : null;
+  const pricing = tier
+    ? tierPrice(d.planTier as FixedTier, !!d.planWeekly, months)
+    : paid
+      ? planPrice(d.planCustomers!, d, months)
+      : null;
   const started = d.planStartedAt ? new Date(d.planStartedAt) : null;
   const renewsAt = paid && started ? new Date(started) : null;
   renewsAt?.setMonth(renewsAt.getMonth() + months);
@@ -103,14 +133,17 @@ export function planSummary(d: PlanFields, now = new Date()) {
 
   return {
     status,
-    customers: paid ? d.planCustomers! : null,
-    features: {
-      monthly: status !== 'expired',
-      biweekly: all || (paid && !!d.planBiweekly),
-      weekly: all || (paid && !!d.planWeekly),
-      daily: all || (paid && !!d.planDaily),
-      qr: all || (paid && !!d.planQr),
-    },
+    tier: tier ? (d.planTier as FixedTier) : paid ? ('custom' as const) : null,
+    customers: tier ? tier.customers : paid ? d.planCustomers! : null,
+    features: tier
+      ? { monthly: tier.bills, biweekly: false, weekly: tier.bills && !!d.planWeekly, daily: false, qr: false }
+      : {
+          monthly: status !== 'expired',
+          biweekly: all || (paid && !!d.planBiweekly),
+          weekly: all || (paid && !!d.planWeekly),
+          daily: all || (paid && !!d.planDaily),
+          qr: all || (paid && !!d.planQr),
+        },
     quota: pricing?.quota ?? (all ? TRIAL_QUOTA : 0),
     used,
     month,
@@ -136,6 +169,8 @@ export function planBlockReason(
 ): string | null {
   if (plan.status === 'expired')
     return 'Your 30-day free trial has ended. Contact us to choose a plan and keep sending WhatsApp messages.';
+  if (plan.status === 'active' && plan.quota === 0)
+    return 'Automatic WhatsApp messages are not in your plan. Upgrade your plan to send them.';
   if (kind === 'daily' && !plan.features.daily)
     return 'Daily WhatsApp messages are not in your plan. Contact us to upgrade your plan.';
   if (plan.used + count > plan.quota)

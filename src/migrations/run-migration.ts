@@ -87,6 +87,21 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_used integer NOT NULL DEFAULT 0;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_tier varchar(16);
+    -- Existing admin-set plans are custom plans.
+    UPDATE public.distributors SET plan_tier = 'custom' WHERE plan_tier IS NULL AND plan_customers IS NOT NULL;
+
+    -- Razorpay orders for plan purchases; 'selection' is applied to the distributor once paid.
+    CREATE TABLE IF NOT EXISTS public.plan_payments (
+      order_id varchar(64) PRIMARY KEY,
+      did uuid NOT NULL REFERENCES public.distributors(did) ON DELETE CASCADE,
+      amount integer NOT NULL,
+      selection jsonb NOT NULL,
+      status varchar(16) NOT NULL DEFAULT 'created',
+      payment_id varchar(64),
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      paid_at timestamptz
+    );
 
     -- Milk entry request IDs already applied, so app retries never add milk twice
     CREATE TABLE IF NOT EXISTS public.entry_requests (

@@ -28,6 +28,10 @@ export class Distributor {
   })
   createdAt?: Date = new Date();
 
+  /** 'starter' | 'standard' (fixed plans) | 'custom' | null (trial / no plan). */
+  @Property({ type: 'string', fieldName: 'plan_tier', nullable: true })
+  planTier?: string | null;
+
   /** Paid plan customer count (1..100000); null = free trial / no plan. */
   @Property({ type: 'integer', fieldName: 'plan_customers', nullable: true })
   planCustomers?: number | null;

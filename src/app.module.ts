@@ -17,6 +17,7 @@ import { SettingsModule } from './settings/settings.module.js';
 import { UsersModule } from './users/users.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
     CustomersModule,
     SettingsModule,
     WhatsAppModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
