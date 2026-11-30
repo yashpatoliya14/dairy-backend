@@ -30,27 +30,29 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.4',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.5',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 66,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 67,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.4',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.5',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.4 Update Available! 🚀',
+        'DairyDesk v1.1.5 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Updates now download automatically inside the app: just tap Install when it is ready\n' +
-          '• No more downloading the APK from the browser\n' +
-          '• Release APK: DairyDesk_v1.1.4_Update.apk',
+        '• Editing a day on the milk card saves correctly again\n' +
+          '• One account on two phones no longer doubles milk entries or fails payments\n' +
+          '• Screens fit small phones and large text sizes\n' +
+          '• Security fixes for password reset and app updates\n' +
+          '• Release APK: DairyDesk_v1.1.5_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.1.4/DairyDesk_v1.1.4_Update.apk',
+        'https://github.com/yashpatoliya14/dairy/releases/download/v1.1.5/DairyDesk_v1.1.5_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
       publishedAt: new Date().toISOString(),
     };
