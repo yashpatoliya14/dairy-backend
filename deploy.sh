@@ -6,11 +6,12 @@ set -Eeuo pipefail
 # Dairy Backend Deployment
 # ==============================
 
-APP_NAME="dairy-backend"
-APP_DIR="/var/www/dairy-backend"
-BRANCH="main"
-PORT="3000"
-LOG_FILE="/var/log/dairy-backend-deploy.log"
+# Prod defaults; the dev deploy overrides these (see .github/workflows/deploy.yml).
+APP_NAME="${APP_NAME:-dairy-backend}"
+APP_DIR="${APP_DIR:-/var/www/dairy-backend}"
+BRANCH="${BRANCH:-main}"
+PORT="${PORT:-3000}"
+LOG_FILE="/var/log/${APP_NAME}-deploy.log"
 
 exec > >(tee -a "$LOG_FILE") 2>&1
 
@@ -21,7 +22,7 @@ echo "=================================="
 cd "$APP_DIR"
 
 # Prevent concurrent deployments
-exec 9>/tmp/dairy-backend-deploy.lock
+exec 9>"/tmp/${APP_NAME}-deploy.lock"
 if ! flock -n 9; then
     echo "Another deployment is already running."
     exit 1

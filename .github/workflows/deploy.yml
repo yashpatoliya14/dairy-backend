@@ -5,11 +5,12 @@ on:
   push:
     branches:
       - main
+      - development
 
   workflow_dispatch:
 
 concurrency:
-  group: dairy-backend-production
+  group: dairy-backend-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -38,9 +39,14 @@ jobs:
           VPS_PORT: ${{ secrets.VPS_PORT }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
+          if [ "$GITHUB_REF_NAME" = "development" ]; then
+            CMD='APP_NAME=dairy-backend-dev APP_DIR=/var/www/dairy-backend-dev BRANCH=development PORT=3001 bash /var/www/dairy-backend-dev/deploy.sh'
+          else
+            CMD='bash /var/www/dairy-backend/deploy.sh'
+          fi
           ssh \
             -i ~/.ssh/deploy_key \
             -p "$VPS_PORT" \
             -o StrictHostKeyChecking=yes \
             "$VPS_USER@$VPS_HOST" \
-            'bash /var/www/dairy-backend/deploy.sh'
+            "$CMD"

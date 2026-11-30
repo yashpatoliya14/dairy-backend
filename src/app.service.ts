@@ -28,8 +28,9 @@ export class AppService {
   private versionConfig: AppVersionInfo;
 
   constructor(private readonly configService?: ConfigService) {
-    // Dev runs on Render (which sets RENDER=true) and installs the dev-server APK; production runs on the VPS.
-    const isDev = this.configService?.get<string>('RENDER') === 'true';
+    // The dev server (APP_ENV=development in its .env, or Render) serves the dev-server APK.
+    const isDev =
+      this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
         this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.9',
