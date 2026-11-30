@@ -694,6 +694,12 @@ export class CustomersService {
       },
       { orderBy: { entryDate: 'ASC' } },
     );
+    return this.monthEntriesPayload(entries, year, month);
+  }
+
+  /** Same shape as GET /customers/:id/entries?year&month, shared with the monthly-bills bundle. */
+  private monthEntriesPayload(entries: MilkEntry[], year: number, month: number) {
+    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
     const totalLiters = roundToCurrency(
       entries.reduce((sum, e) => sum + Number(e.liters || 0), 0),
     );
@@ -1216,7 +1222,7 @@ export class CustomersService {
     };
   }
 
-  async getMonthlyBillsSummary(userId: string, year: number, month: number) {
+  async getMonthlyBillsSummary(userId: string, year: number, month: number, includeEntries = false) {
     const distributor = await this.distributorFor(userId);
     const customers = await this.customers.find(
       { distributor },
@@ -1232,6 +1238,27 @@ export class CustomersService {
     });
 
     const daysInTargetMonth = new Date(year, month, 0).getDate();
+
+
+    // One query for every customer's entries this month, so the app can prefetch all bills at once.
+    const monthEntriesByCustomer = new Map<string, MilkEntry[]>();
+    if (includeEntries) {
+      const monthEntries = await this.entries.find(
+        {
+          distributor,
+          entryDate: {
+            $gte: new Date(Date.UTC(year, month - 1, 1)),
+            $lte: new Date(Date.UTC(year, month, 0, 23, 59, 59, 999)),
+          },
+        },
+        { orderBy: { entryDate: 'ASC' } },
+      );
+      for (const e of monthEntries) {
+        const cid = this.extractCustomerId(e.customer);
+        if (!monthEntriesByCustomer.has(cid)) monthEntriesByCustomer.set(cid, []);
+        monthEntriesByCustomer.get(cid)!.push(e);
+      }
+    }
 
     // Past months arrive pre-summed from SQL; payments are one row per month so they stay as-is
     const [{ entries: entriesMap, otherItems: otherItemsMap }, allPayments] = await Promise.all([
@@ -1304,6 +1331,9 @@ export class CustomersService {
         paymentDate: ledger.paymentDate,
         hasPayment: ledger.hasPayment,
         ...this.otherItemsFields(ledger, otherItemsMap.get(c.cid) ?? []),
+        ...(includeEntries
+          ? { monthEntries: this.monthEntriesPayload(monthEntriesByCustomer.get(c.cid) ?? [], year, month) }
+          : {}),
         customer: {
           id: c.cid,
           name: c.name,

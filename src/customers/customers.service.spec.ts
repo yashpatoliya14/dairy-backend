@@ -319,6 +319,14 @@ describe('CustomersService - Milk Entries & Card', () => {
       'd1', '2026-11-01', 'd1', '2026-11-01', '2026-11-30',
     ]);
 
+    // Prefetch bundle: same bill plus this month's entries, from one entries query
+    mockEntriesRepo.find.mockClear();
+    const [bundled] = await service.getMonthlyBillsSummary('u1', 2026, 11, true);
+    expect(bundled.thisMonthBill).toBe(120);
+    expect(bundled.monthEntries).toMatchObject({ daysInMonth: 30, entriesCount: 1, totalLiters: 2, totalAmount: 120 });
+    expect(mockEntriesRepo.find).toHaveBeenCalledTimes(1);
+    expect(bills[0]).not.toHaveProperty('monthEntries');
+
     const singleBill = await service.getCustomerBillSummary('u1', 'c1', 2026, 11);
     expect(singleBill.customerId).toBe('c1');
     expect(singleBill.thisMonthPaid).toBe(60);

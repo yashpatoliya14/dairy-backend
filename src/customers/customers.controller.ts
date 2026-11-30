@@ -112,10 +112,11 @@ export class CustomersController {
     @Req() request: AuthenticatedRequest,
     @Query('year') year?: string,
     @Query('month') month?: string,
+    @Query('entries') entries?: string,
   ) {
     const y = year ? parseInt(year, 10) : new Date().getFullYear();
     const m = month ? parseInt(month, 10) : new Date().getMonth() + 1;
-    return this.customersService.getMonthlyBillsSummary(request.user.sub, y, m);
+    return this.customersService.getMonthlyBillsSummary(request.user.sub, y, m, entries === '1');
   }
 
   @Get(':customerId/bill-summary')
