@@ -22,12 +22,12 @@ describe('AppController', () => {
       const res = appController.getAppVersion('1.1.4', '66');
       expect(res.isUpdateAvailable).toBe(true);
       expect(res.mustForceUpdate).toBe(true);
-      expect(res.latestVersion).toBe('1.1.7');
-      expect(res.downloadUrl).toContain('DairyDesk_v1.1.7_Update.apk');
+      expect(res.latestVersion).toBe('1.1.8');
+      expect(res.downloadUrl).toContain('DairyDesk_v1.1.8_Update.apk');
     });
 
     it('returns isUpdateAvailable false when client is on latest version', () => {
-      const res = appController.getAppVersion('1.1.7', '69');
+      const res = appController.getAppVersion('1.1.8', '70');
       expect(res.isUpdateAvailable).toBe(false);
       expect(res.mustForceUpdate).toBe(false);
     });
