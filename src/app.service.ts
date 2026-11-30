@@ -96,18 +96,6 @@ export class AppService {
     };
   }
 
-  updateVersionConfig(updates: Partial<AppVersionInfo>): AppVersionInfo {
-    this.versionConfig = {
-      ...this.versionConfig,
-      ...updates,
-      publishedAt: new Date().toISOString(),
-    };
-    this.logger.log(
-      `App version config updated: ${JSON.stringify(this.versionConfig)}`,
-    );
-    return this.versionConfig;
-  }
-
   findLocalApkPath(): string | null {
     const candidatePaths = [
       path.resolve(process.cwd(), 'release', 'app-release.apk'),

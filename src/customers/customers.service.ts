@@ -550,7 +550,7 @@ export class CustomersService {
     };
   }
 
-  async create(userId: string, dto: CreateCustomerDto) {
+  async create(userId: string, dto: CreateCustomerDto, attempt = 0): Promise<ReturnType<CustomersService['serialize']>> {
     const distributor = await this.distributorFor(userId);
     const settings = await this.settingsService.valuesFor(userId);
     const uniqueNumber = await this.nextUniqueNumber(distributor);
@@ -567,8 +567,15 @@ export class CustomersService {
       isActive: true,
     });
     const em = this.customers.getEntityManager();
-    em.persist(customer);
-    await em.flush();
+    try {
+      em.persist(customer);
+      await em.flush();
+    } catch (err) {
+      // Two phones on one account adding at once can pick the same next number: recompute it.
+      if (attempt >= 2 || !(err instanceof UniqueConstraintViolationException)) throw err;
+      em.clear();
+      return this.create(userId, dto, attempt + 1);
+    }
     return this.serialize(customer);
   }
 
@@ -793,9 +800,8 @@ export class CustomersService {
     const todayMap = new Map(todayEntries.map((e) => [e.cid, e]));
 
     // Compute live customer balance summaries (net balance due, advance, and status tags)
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth() + 1;
+    // Same IST calendar as todayStr: the server clock is UTC, a month off for 5.5h on the 1st.
+    const [curYear, curMonth] = todayStr.split('-').map(Number);
 
     const [{ entries: entriesMap }, allPayments] = await Promise.all([
       this.ledgerEntriesByCustomer(distributor.did, curYear, curMonth).catch(() => ({
@@ -911,7 +917,8 @@ export class CustomersService {
     userId: string,
     customerId: string,
     dto: CreatePaymentEntryDto,
-  ) {
+    retried = false,
+  ): Promise<ReturnType<CustomersService['serializePayment']>> {
     const customer = await this.customerFor(userId, customerId);
     const distributor = await this.distributorFor(userId);
     const user = await this.userFor(userId);
@@ -953,8 +960,16 @@ export class CustomersService {
       updatedAt: new Date(),
     });
 
-    this.payments.getEntityManager().persist(payment);
-    await this.payments.getEntityManager().flush();
+    const em = this.payments.getEntityManager();
+    try {
+      em.persist(payment);
+      await em.flush();
+    } catch (err) {
+      // Another phone saved this month first: retry once, which takes the update path.
+      if (retried || !(err instanceof UniqueConstraintViolationException)) throw err;
+      em.clear();
+      return this.savePayment(userId, customerId, dto, true);
+    }
     return this.serializePayment(payment);
   }
 

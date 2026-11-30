@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CustomersService } from './customers.service.js';
 import { NotFoundException } from '@nestjs/common';
+import { UniqueConstraintViolationException } from '@mikro-orm/core';
 
 describe('CustomersService - Milk Entries & Card', () => {
   let service: CustomersService;
@@ -262,6 +263,27 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(saved.billAmount).toBe(10000);
     expect(saved.receivedAmount).toBe(5000);
     expect(saved.note).toBe('50% advance');
+  });
+
+  it('turns a payment insert race from another phone into an update', async () => {
+    const fakeUser = { uid: 'u1' };
+    const fakeDistributor = { did: 'd1', user: fakeUser };
+    const fakeCustomer = { cid: 'c1', distributor: fakeDistributor };
+    mockUsersRepo.findOne.mockResolvedValue(fakeUser);
+    mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
+    mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
+    // Not there when this phone looked, but the other phone's row exists by the retry.
+    const otherPhones = { pid: 'p-other', customer: fakeCustomer, year: 2026, month: 11, billAmount: 1, receivedAmount: 1 };
+    mockPaymentsRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(otherPhones);
+    mockEntityManager.flush
+      .mockRejectedValueOnce(new UniqueConstraintViolationException(new Error('duplicate key')))
+      .mockResolvedValue(undefined);
+
+    const saved = await service.savePayment('u1', 'c1', { year: 2026, month: 11, billAmount: 900, receivedAmount: 500 });
+
+    expect(mockEntityManager.clear).toHaveBeenCalled();
+    expect(saved.id).toBe('p-other');
+    expect(saved.receivedAmount).toBe(500);
   });
 
   it('computes monthly bills summary in a single pass', async () => {

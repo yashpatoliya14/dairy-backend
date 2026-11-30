@@ -32,21 +32,5 @@ describe('AppController', () => {
       expect(res.mustForceUpdate).toBe(false);
     });
 
-    it('allows updating version configuration dynamically', () => {
-      const updated = appController.updateVersionConfig({
-        latestVersion: '1.0.29',
-        buildNumber: 31,
-        forceUpdate: false,
-        minSupportedVersion: '1.0.1',
-      });
-
-      expect(updated.latestVersion).toBe('1.0.29');
-      expect(updated.buildNumber).toBe(31);
-      expect(updated.forceUpdate).toBe(false);
-
-      const check = appController.getAppVersion('1.0.28', '30');
-      expect(check.isUpdateAvailable).toBe(true);
-      expect(check.mustForceUpdate).toBe(false);
-    });
   });
 });

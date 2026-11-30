@@ -1,18 +1,8 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Query,
-  Res,
-} from '@nestjs/common';
+import { Controller, Get, Query, Res } from '@nestjs/common';
 import {
   AppService,
 } from './app.service.js';
-import type {
-  AppVersionCheckResult,
-  AppVersionInfo,
-} from './app.service.js';
+import type { AppVersionCheckResult } from './app.service.js';
 import type { Response as ExpressResponse } from 'express';
 
 @Controller()
@@ -54,10 +44,5 @@ export class AppController {
       message:
         'Latest APK is not hosted directly on this instance. Please configure APP_DOWNLOAD_URL.',
     });
-  }
-
-  @Post('app/version')
-  updateVersionConfig(@Body() body: Record<string, any>): AppVersionInfo {
-    return this.appService.updateVersionConfig(body);
   }
 }

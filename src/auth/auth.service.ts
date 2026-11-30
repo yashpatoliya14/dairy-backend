@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
-  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
@@ -34,6 +33,10 @@ import {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  /** Wrong OTP guesses per email+purpose; the code is voided at the limit so it can't be brute-forced. */
+  // shortcut: in-memory, so counts reset on restart and aren't shared across instances; move to the users table if the API scales out.
+  private readonly otpFailures = new Map<string, number>();
+  private static readonly MAX_OTP_ATTEMPTS = 5;
   constructor(
     @InjectRepository(User)
     private readonly users: EntityRepository<User>,
@@ -312,8 +315,13 @@ export class AuthService {
       user.verificationExpiresAt < new Date() ||
       user.verificationCodeHash !== this.hashCode(dto.code)
     ) {
+      if (user?.verificationCodeHash && this.otpFailed(`verify:${email}`)) {
+        user.verificationCodeHash = undefined;
+        await this.users.getEntityManager().flush();
+      }
       throw new UnauthorizedException('Invalid or expired verification code');
     }
+    this.otpFailures.delete(`verify:${email}`);
 
     user.emailVerified = true;
     user.verificationCodeHash = undefined;
@@ -356,56 +364,6 @@ export class AuthService {
     return { message: 'Verification code sent to your email' };
   }
 
-  async getRegisteredEmail(query?: string) {
-    const cleanQuery = query?.trim().toLowerCase();
-    let user: User | null = null;
-    let distributor: Distributor | null = null;
-
-    if (cleanQuery) {
-      if (cleanQuery.includes('@')) {
-        user = await this.users.findOne({ email: cleanQuery });
-      } else if (isPhoneNumber(cleanQuery)) {
-        user = await this.users.findOne({
-          phoneNumber: { $in: getPhoneSearchVariants(cleanQuery) },
-        });
-      } else {
-        distributor = await this.distributors.findOne(
-          {
-            dairyName: { $ilike: `%${cleanQuery}%` },
-          },
-          { populate: ['user'] },
-        );
-        if (distributor?.user) {
-          user = distributor.user;
-        }
-      }
-    }
-
-    if (!user) {
-      distributor = await this.distributors.findOne(
-        {},
-        { orderBy: { did: 'ASC' }, populate: ['user'] },
-      );
-      if (distributor?.user) {
-        user = distributor.user;
-      }
-    }
-
-    if (!user) {
-      throw new NotFoundException('No registered dairy account found');
-    }
-
-    if (!distributor) {
-      distributor = await this.distributors.findOne({ user });
-    }
-
-    return {
-      email: user.email,
-      dairyName: distributor?.dairyName || 'Dairy Desk',
-      hasPhone: Boolean(user.phoneNumber),
-    };
-  }
-
   async forgotPassword(dto: ForgotPasswordDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -434,10 +392,7 @@ export class AuthService {
         ),
       );
 
-    return {
-      message: 'Reset code sent to your email address',
-      devOtp: code,
-    };
+    return { message: 'Reset code sent to your email address' };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
@@ -455,8 +410,13 @@ export class AuthService {
       user.resetExpiresAt < new Date() ||
       user.resetCodeHash !== this.hashCode((dto.code ?? '').trim())
     ) {
+      if (user?.resetCodeHash && this.otpFailed(`reset:${email}`)) {
+        user.resetCodeHash = undefined;
+        await this.users.getEntityManager().flush();
+      }
       throw new UnauthorizedException('Invalid or expired reset code');
     }
+    this.otpFailures.delete(`reset:${email}`);
     user.passwordHash = await bcrypt.hash(dto.newPassword, 12);
     user.resetCodeHash = undefined;
     user.resetExpiresAt = undefined;
@@ -618,6 +578,17 @@ export class AuthService {
         dairyName: 'Milk Admin Platform',
       },
     };
+  }
+
+  /** Counts a wrong guess; true once the limit is hit (and resets the count for the next code). */
+  private otpFailed(key: string): boolean {
+    const n = (this.otpFailures.get(key) ?? 0) + 1;
+    if (n >= AuthService.MAX_OTP_ATTEMPTS) {
+      this.otpFailures.delete(key);
+      return true;
+    }
+    this.otpFailures.set(key, n);
+    return false;
   }
 
   private createCode() {

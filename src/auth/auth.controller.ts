@@ -4,13 +4,13 @@ import {
   Get,
   Patch,
   Post,
-  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
+import { AdminAuthGuard } from './admin-auth.guard.js';
 import type { AuthenticatedUser } from './auth.types.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -40,17 +40,14 @@ export class AuthController {
     return this.authService.resendVerification(dto);
   }
 
-  @Get('registered-email')
-  getRegisteredEmail(@Query('query') query?: string) {
-    return this.authService.getRegisteredEmail(query);
-  }
-
   @Get('mail-diagnostics')
+  @UseGuards(AdminAuthGuard)
   getMailDiagnostics() {
     return this.authService.getMailDiagnostics();
   }
 
   @Post('test-brevo-email')
+  @UseGuards(AdminAuthGuard)
   testBrevoEmail(@Body('email') email: string) {
     return this.authService.testBrevoEmail(email);
   }
