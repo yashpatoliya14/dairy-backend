@@ -28,7 +28,7 @@ export class Distributor {
   })
   createdAt?: Date = new Date();
 
-  /** Paid plan customer slab (100..900); null = free trial / no plan. */
+  /** Paid plan customer count (1..100000); null = free trial / no plan. */
   @Property({ type: 'integer', fieldName: 'plan_customers', nullable: true })
   planCustomers?: number | null;
 

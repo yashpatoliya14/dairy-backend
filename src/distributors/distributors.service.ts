@@ -6,7 +6,7 @@ import { Customer } from '../entities/customer.entity.js';
 import { User } from '../entities/user.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
-import { PLAN_PERIODS, PLAN_SLABS, planSummary } from './plan.js';
+import { PLAN_MAX_CUSTOMERS, PLAN_PERIODS, isPlanCustomers, planSummary } from './plan.js';
 
 export interface UpdatePlanBody {
   customers: number | null;
@@ -580,8 +580,8 @@ export class DistributorsService {
 
   async updatePlan(did: string, body: UpdatePlanBody) {
     const customers = body?.customers ?? null;
-    if (customers !== null && !PLAN_SLABS.includes(customers)) {
-      throw new BadRequestException(`customers must be one of ${PLAN_SLABS.join(', ')} or null`);
+    if (customers !== null && !isPlanCustomers(customers)) {
+      throw new BadRequestException(`customers must be a whole number from 1 to ${PLAN_MAX_CUSTOMERS} or null`);
     }
     const distributor = await this.distributors.findOne({ did });
     if (!distributor) {
@@ -591,7 +591,7 @@ export class DistributorsService {
     if (!PLAN_PERIODS[periodMonths]) {
       throw new BadRequestException(`periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`);
     }
-    // A new paid plan or a different slab/period starts a fresh billing period today.
+    // A new paid plan or a different customer count/period starts a fresh billing period today.
     if (
       customers !== null &&
       (customers !== distributor.planCustomers || periodMonths !== distributor.planPeriodMonths || !distributor.planStartedAt)
