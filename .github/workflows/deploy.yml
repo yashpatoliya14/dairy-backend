@@ -40,7 +40,7 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           if [ "$GITHUB_REF_NAME" = "development" ]; then
-            CMD='APP_NAME=dairy-backend-dev APP_DIR=/var/www/dairy-backend-dev BRANCH=development PORT=3001 bash /var/www/dairy-backend-dev/deploy.sh'
+            CMD='APP_NAME=dairy-backend-dev APP_DIR=/var/www/dairy-backend-dev BRANCH=development PORT=8000 bash /var/www/dairy-backend-dev/deploy.sh'
           else
             CMD='bash /var/www/dairy-backend/deploy.sh'
           fi
