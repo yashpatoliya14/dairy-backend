@@ -50,10 +50,10 @@ export class AppService {
           '• A retry never adds milk twice\n' +
           '• A badge on the home screen shows entries still waiting to sync\n' +
           '• Release APK: DairyDesk_v1.1.6_Update.apk',
-      // DEV build: points at the dairy-dev release. Use the dairy repo URL when promoting to production.
+      // DEV build: APK on the dairy-dev apk-releases branch. Use the dairy repo URL when promoting to production.
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy-dev/releases/download/v1.1.6/DairyDesk_v1.1.6_Update.apk',
+        'https://raw.githubusercontent.com/yashpatoliya14/dairy-dev/apk-releases/DairyDesk_v1.1.6_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '28.7 MB',
       publishedAt: new Date().toISOString(),
     };
