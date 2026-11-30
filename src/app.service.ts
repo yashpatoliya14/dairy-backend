@@ -58,7 +58,7 @@ export class AppService {
           '• Release APK: DairyDesk_v1.1.9_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/${isDev ? 'dairy-dev' : 'dairy'}/apk-releases/DairyDesk_v1.1.9_Update.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.9_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '28.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
