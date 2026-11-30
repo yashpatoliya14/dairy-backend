@@ -30,30 +30,31 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.6',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.7',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 68,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 69,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.6',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.7',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.6 Update Available! 🚀',
+        'DairyDesk v1.1.7 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
         '• Milk entries save instantly, even without internet\n' +
           '• Every entry is kept on the phone and sent automatically until the server has it\n' +
           '• A retry never adds milk twice\n' +
           '• A badge on the home screen shows entries still waiting to sync\n' +
-          '• Release APK: DairyDesk_v1.1.6_Update.apk',
+          '• No popup after saving, so the next entry can start right away\n' +
+          '• Release APK: DairyDesk_v1.1.7_Update.apk',
       // DEV build: APK on the dairy-dev apk-releases branch. Use the dairy repo URL when promoting to production.
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://raw.githubusercontent.com/yashpatoliya14/dairy-dev/apk-releases/DairyDesk_v1.1.6_Update.apk',
+        'https://raw.githubusercontent.com/yashpatoliya14/dairy-dev/apk-releases/DairyDesk_v1.1.7_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '28.7 MB',
       publishedAt: new Date().toISOString(),
     };
