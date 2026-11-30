@@ -30,27 +30,27 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.3',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.4',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 65,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 66,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.3',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.4',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.3 Update Available! 🚀',
+        'DairyDesk v1.1.4 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Cleaner, simpler milk entry screen with date and a clear bill summary\n' +
-          '• Bills and entries open instantly: all customers load in the background\n' +
-          '• Release APK: DairyDesk_v1.1.3_Update.apk',
+        '• Updates now download automatically inside the app: just tap Install when it is ready\n' +
+          '• No more downloading the APK from the browser\n' +
+          '• Release APK: DairyDesk_v1.1.4_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.1.3/DairyDesk_v1.1.3_Update.apk',
+        'https://github.com/yashpatoliya14/dairy/releases/download/v1.1.4/DairyDesk_v1.1.4_Update.apk',
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
       publishedAt: new Date().toISOString(),
     };
