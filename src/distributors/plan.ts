@@ -1,6 +1,9 @@
 // Subscription plan rules: pricing, message quota and free trial. Pure so it is easy to test.
 
-export const PLAN_SLABS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+// Admin types any customer count; pricing scales per customer from the per-100 rates.
+export const PLAN_MAX_CUSTOMERS = 100_000;
+export const isPlanCustomers = (n: unknown): n is number =>
+  Number.isInteger(n) && (n as number) >= 1 && (n as number) <= PLAN_MAX_CUSTOMERS;
 export const TRIAL_DAYS = 30;
 export const TRIAL_QUOTA = 300;
 // Accounts that existed before plans launched get their 30 free days from launch, not signup.
@@ -61,7 +64,8 @@ export function planPrice(
   if (f.planQr) picked.push('qr');
 
   const price = picked.reduce((s, k) => s + PLAN_RATES[k].price, 0) * blocks;
-  const quota = picked.reduce((s, k) => s + PLAN_RATES[k].messages, 0) * blocks;
+  // Round up so a 150-customer plan never gets a fractional message.
+  const quota = Math.ceil(picked.reduce((s, k) => s + PLAN_RATES[k].messages, 0) * blocks);
   // QR replaces the text month-end statement, so it costs the difference per customer.
   const cost = quota * MSG_COST + (f.planQr ? customers * (QR_MSG_COST - MSG_COST) : 0);
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -86,7 +90,7 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const signup = d.createdAt ? new Date(d.createdAt) : now;
   const created = signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup;
   const trialEndsAt = new Date(created.getTime() + TRIAL_DAYS * 86_400_000);
-  const paid = !!d.planCustomers && PLAN_SLABS.includes(d.planCustomers);
+  const paid = isPlanCustomers(d.planCustomers);
   const status = paid ? 'active' : now < trialEndsAt ? 'trial' : 'expired';
   const month = quotaMonthOf(now);
   const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;

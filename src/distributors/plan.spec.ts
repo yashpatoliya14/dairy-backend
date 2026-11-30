@@ -57,8 +57,18 @@ describe('plan', () => {
     expect(p.status).toBe('trial');
   });
 
-  it('resets usage in a new month and ignores invalid slabs', () => {
+  it('resets usage in a new month and ignores invalid customer counts', () => {
     expect(planSummary({ createdAt: old, planCustomers: 100, quotaMonth: '2027-02', quotaUsed: 100 }, now).used).toBe(0);
-    expect(planSummary({ createdAt: old, planCustomers: 150 }, now).status).toBe('expired');
+    expect(planSummary({ createdAt: old, planCustomers: 0 }, now).status).toBe('expired');
+    expect(planSummary({ createdAt: old, planCustomers: 12.5 }, now).status).toBe('expired');
+  });
+
+  it('prices any customer count pro-rata and rounds quota up', () => {
+    const p = planPrice(150, { planWeekly: true });
+    expect(p.price).toBe(297); // (99 + 99) * 1.5
+    expect(p.quota).toBe(600);
+    expect(planPrice(37, {}).quota).toBe(37);
+    expect(planPrice(33, { planBiweekly: true }).quota).toBe(66);
+    expect(planSummary({ createdAt: old, planCustomers: 150 }, now).status).toBe('active');
   });
 });
