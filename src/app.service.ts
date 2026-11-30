@@ -30,30 +30,31 @@ export class AppService {
   constructor(private readonly configService?: ConfigService) {
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.5',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.6',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 67,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 68,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.5',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.6',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.5 Update Available! 🚀',
+        'DairyDesk v1.1.6 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Editing a day on the milk card saves correctly again\n' +
-          '• One account on two phones no longer doubles milk entries or fails payments\n' +
-          '• Screens fit small phones and large text sizes\n' +
-          '• Security fixes for password reset and app updates\n' +
-          '• Release APK: DairyDesk_v1.1.5_Update.apk',
+        '• Milk entries save instantly, even without internet\n' +
+          '• Every entry is kept on the phone and sent automatically until the server has it\n' +
+          '• A retry never adds milk twice\n' +
+          '• A badge on the home screen shows entries still waiting to sync\n' +
+          '• Release APK: DairyDesk_v1.1.6_Update.apk',
+      // DEV build: points at the dairy-dev release. Use the dairy repo URL when promoting to production.
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        'https://github.com/yashpatoliya14/dairy/releases/download/v1.1.5/DairyDesk_v1.1.5_Update.apk',
-      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '63.0 MB',
+        'https://github.com/yashpatoliya14/dairy-dev/releases/download/v1.1.6/DairyDesk_v1.1.6_Update.apk',
+      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? '28.7 MB',
       publishedAt: new Date().toISOString(),
     };
   }
