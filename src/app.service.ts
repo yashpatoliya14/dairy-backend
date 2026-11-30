@@ -32,19 +32,19 @@ export class AppService {
     const isDev = this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.8',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.9',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 70,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 71,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.8',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.9',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.8 Update Available! 🚀',
+        'DairyDesk v1.1.9 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
         '• Milk entries save instantly, even without internet\n' +
@@ -53,11 +53,12 @@ export class AppService {
           '• A badge on the home screen shows entries still waiting to sync\n' +
           '• No popup after saving, so the next entry can start right away\n' +
           '• Saving an entry now gives a short vibration and a green tick\n' +
+          '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.8_Update.apk',
+          '• Release APK: DairyDesk_v1.1.9_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/${isDev ? 'dairy-dev' : 'dairy'}/apk-releases/DairyDesk_v1.1.8_Update.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/${isDev ? 'dairy-dev' : 'dairy'}/apk-releases/DairyDesk_v1.1.9_Update.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '28.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
