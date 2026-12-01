@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { WhatsAppService } from './whatsapp.service.js';
 import { PlanService } from '../distributors/plan.service.js';
+import type { MessageKind } from '../distributors/plan.js';
 import type { MetaWebhookPayload } from './whatsapp.service.js';
 import {
   BulkTemplateMessageDto,
@@ -37,7 +38,7 @@ export class WhatsAppController {
   ) {}
 
   /** Every paid WhatsApp send goes through the distributor's plan quota. */
-  private metered<T>(req: AuthenticatedRequest, kind: 'daily' | 'bill', count: number, send: () => Promise<T>) {
+  private metered<T>(req: AuthenticatedRequest, kind: MessageKind, count: number, send: () => Promise<T>) {
     return this.plans ? this.plans.run(req.user.sub, kind, count, send) : send();
   }
 
@@ -130,8 +131,12 @@ export class WhatsAppController {
   @UseGuards(JwtAuthGuard)
   @Post('send-bill')
   sendBill(@Req() request: AuthenticatedRequest, @Body() dto: SendBillMessageRequest) {
-    const kind = dto.type === 'monthly' ? 'bill' : 'daily';
-    return this.metered(request, kind, 1, () => this.whatsappService.sendBillMessage(dto));
+    const kind = dto.type === 'monthly' ? 'bill' : (dto.type ?? 'daily');
+    return this.metered(request, kind, 1, () =>
+      dto.language
+        ? this.whatsappService.sendLocalizedBill(request.user.sub, dto)
+        : this.whatsappService.sendBillMessage(dto),
+    );
   }
 
   @UseGuards(JwtAuthGuard)

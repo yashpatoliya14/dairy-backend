@@ -10,6 +10,7 @@ import axios, { AxiosError, AxiosInstance } from 'axios';
 import { calculateEntryTotal, roundToCurrency } from '../customers/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
 import { planBlockReason, planSummary } from '../distributors/plan.js';
+import { BillLang, localizedBillTemplate } from './bill-templates.js';
 
 export interface DailyMilkDeliveryParamsInput {
   customerName: string;
@@ -130,7 +131,10 @@ export interface BulkMessageResult {
 export interface SendBillMessageDto {
   to: string; // Customer phone e.g. "919104152524" (country code + number, no +)
   customerName: string; // e.g. "Ramesh Patel"
-  type?: 'daily' | 'monthly';
+  type?: 'daily' | 'weekly' | 'biweekly' | 'monthly';
+  language?: BillLang;
+  periodFrom?: string;
+  periodTo?: string;
   liters?: number; // e.g. 2.5
   totalLiters?: number;
   ratePerLiter: number; // e.g. 60
@@ -553,6 +557,63 @@ export class WhatsAppService {
       recipient: maskedTo,
       formattedMessage,
     };
+  }
+
+  /**
+   * Sends the localized milk_* template for the app's language. Dairy name, owner and phone come
+   * from the account, not the request. Daily and monthly fall back to the older approved English
+   * templates when Meta rejects the new one (e.g. still pending approval).
+   */
+  async sendLocalizedBill(userId: string, dto: SendBillMessageDto): Promise<SendBillResult> {
+    const user = await this.users.findOne({ uid: userId });
+    if (!user) throw new NotFoundException('User not found');
+    const distributor = await this.distributors.findOne({ user });
+    if (!distributor) throw new NotFoundException('Distributor not found');
+
+    const kind = dto.type ?? 'daily';
+    const owner = (user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`).trim();
+    const dairyName = distributor.dairyName?.trim() || owner || 'Dairy';
+    const distributorPhone = user.phoneNumber?.trim() || '-';
+    const monthly = kind === 'monthly';
+    const tpl = localizedBillTemplate({
+      kind,
+      lang: dto.language ?? 'en',
+      customerName: dto.customerName,
+      dairyName,
+      distributorName: owner || dairyName,
+      distributorPhone,
+      date: (monthly ? dto.monthName : kind === 'daily' ? dto.date : dto.periodFrom) ?? '-',
+      periodTo: dto.periodTo,
+      liters: Number((monthly ? dto.totalLiters : dto.liters) ?? 0),
+      rate: Number(dto.ratePerLiter ?? 0),
+      amount: Number((monthly ? dto.monthlyAmount : dto.totalAmount) ?? 0),
+      // Opening due minus opening advance; this month's payment is already out of netPayable.
+      previousDue: Number(dto.previousDue ?? 0) - Number(dto.advanceCredit ?? 0),
+      totalDue: Number(dto.netPayable ?? 0),
+    });
+    const to = this.normalizePhoneNumber(dto.to);
+
+    try {
+      const { messageId } = await this.sendTemplateMessage({
+        to,
+        templateName: tpl.name,
+        languageCode: tpl.languageCode,
+        bodyParameters: tpl.params,
+      });
+      return { status: 'SubmittedToProvider', messageId, recipient: this.maskPhoneNumber(to), formattedMessage: tpl.params.join(' | ') };
+    } catch (error) {
+      if (kind !== 'daily' && kind !== 'monthly') throw error;
+      this.logger.warn(`Template ${tpl.name} failed (${this.errorMessage(error)}); using the approved English template`);
+      return this.sendBillMessage({
+        ...dto,
+        type: kind,
+        useTemplate: true,
+        templateName: undefined,
+        languageCode: undefined,
+        distributorName: dairyName,
+        distributorPhone,
+      });
+    }
   }
 
   async sendImageMessage(

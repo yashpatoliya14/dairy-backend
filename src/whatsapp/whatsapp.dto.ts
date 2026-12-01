@@ -57,8 +57,21 @@ export class SendBillMessageRequest {
   ratePerLiter!: number;
 
   @IsOptional()
-  @IsIn(['daily', 'monthly'])
-  type?: 'daily' | 'monthly';
+  @IsIn(['daily', 'weekly', 'biweekly', 'monthly'])
+  type?: 'daily' | 'weekly' | 'biweekly' | 'monthly';
+
+  /** Set by the app (v1.1.12+): sends the localized milk_* templates in this language. */
+  @IsOptional()
+  @IsIn(['en', 'hi', 'gu'])
+  language?: 'en' | 'hi' | 'gu';
+
+  @IsOptional()
+  @IsString()
+  periodFrom?: string;
+
+  @IsOptional()
+  @IsString()
+  periodTo?: string;
 
   @ValidateIf((dto: SendBillMessageRequest) => dto.type === 'monthly')
   @IsNumber()

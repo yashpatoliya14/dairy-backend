@@ -52,6 +52,14 @@ describe('plan', () => {
     expect(planBlockReason(plan, 'bill', 2)).toMatch(/99\/100/);
   });
 
+  it('weekly and bi-weekly bills need their add-on', () => {
+    const plan = planSummary({ createdAt: old, planCustomers: 100, planWeekly: true }, now);
+    expect(planBlockReason(plan, 'weekly', 1)).toBeNull();
+    expect(planBlockReason(plan, 'biweekly', 1)).toMatch(/Bi-weekly WhatsApp bills are not in your plan/);
+    const standard = planSummary({ createdAt: old, planTier: 'standard' }, now);
+    expect(planBlockReason(standard, 'weekly', 1)).toMatch(/Weekly WhatsApp bills/);
+  });
+
   it('accounts older than launch get 30 days from launch', () => {
     const p = planSummary({ createdAt: old }, new Date('2026-12-20T00:00:00Z'));
     expect(p.status).toBe('trial');

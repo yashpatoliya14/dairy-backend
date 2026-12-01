@@ -40,7 +40,7 @@ export const isFixedTier = (t: unknown): t is FixedTier => t === 'starter' || t 
 export const TIER_PERIODS = [1, 12];
 
 export type PlanFeature = keyof typeof PLAN_RATES;
-export type MessageKind = 'daily' | 'bill';
+export type MessageKind = 'daily' | 'weekly' | 'biweekly' | 'bill';
 
 export interface PlanFields {
   planTier?: string | null;
@@ -179,6 +179,8 @@ export function planBlockReason(
     return 'Automatic WhatsApp messages are not in your plan. Upgrade your plan to send them.';
   if (kind === 'daily' && !plan.features.daily)
     return 'Daily WhatsApp messages are not in your plan. Contact us to upgrade your plan.';
+  if ((kind === 'weekly' || kind === 'biweekly') && !plan.features[kind])
+    return `${kind === 'weekly' ? 'Weekly' : 'Bi-weekly'} WhatsApp bills are not in your plan. Upgrade your plan to send them.`;
   if (plan.used + count > plan.quota)
     return `Monthly WhatsApp quota reached (${plan.used}/${plan.quota} used). Contact us to upgrade your plan.`;
   return null;
