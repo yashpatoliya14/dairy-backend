@@ -54,6 +54,8 @@ export class AppService {
           '• Plan screens now in Hindi and Gujarati\n' +
           '• Renew early and keep your remaining days; switching plans carries unused days over\n' +
           '• Your plan turns on even if the app closes right after paying\n' +
+          '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
+          '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
           '• Milk entries save instantly, even without internet\n' +
           '• Every entry is kept on the phone and sent automatically until the server has it\n' +
           '• A retry never adds milk twice\n' +
