@@ -1,6 +1,7 @@
 // What a dairy picks in the app, validated and priced on the server (the app's price is never trusted).
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
+  CUSTOM_MIN_CUSTOMERS,
   PLAN_MAX_CUSTOMERS,
   PLAN_PERIODS,
   PLAN_TIERS,
@@ -36,6 +37,8 @@ export function parseSelection(b: any): PlanSelection | string {
   if (tier !== 'custom') return 'tier must be starter, standard or custom';
   if (!PLAN_PERIODS[periodMonths]) return `periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`;
   if (!isPlanCustomers(b?.customers)) return `customers must be a whole number from 1 to ${PLAN_MAX_CUSTOMERS}`;
+  if (b.customers < CUSTOM_MIN_CUSTOMERS)
+    return `Custom plans start at ${CUSTOM_MIN_CUSTOMERS} customers. For up to 300 customers choose Standard.`;
   return {
     tier,
     periodMonths,

@@ -2,6 +2,8 @@
 
 // Admin types any customer count; pricing scales per customer from the per-100 rates.
 export const PLAN_MAX_CUSTOMERS = 100_000;
+// Plans a dairy buys in the app: Custom is for more customers than Standard's 300.
+export const CUSTOM_MIN_CUSTOMERS = 301;
 export const isPlanCustomers = (n: unknown): n is number =>
   Number.isInteger(n) && (n as number) >= 1 && (n as number) <= PLAN_MAX_CUSTOMERS;
 export const TRIAL_DAYS = 30;

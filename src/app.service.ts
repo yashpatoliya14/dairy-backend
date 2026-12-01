@@ -33,22 +33,24 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.14',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.15',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 76,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 77,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.14',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.15',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.14 Update Available! 🚀',
+        'DairyDesk v1.1.15 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills (as your plan allows)\n' +
+        '• New, cleaner Choose a plan screen\n' +
+          '• Custom plan is for 301 customers or more, with quick picks (400, 500, 750, 1000)\n' +
+          '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills (as your plan allows)\n' +
           '• Bills not in your plan show an Upgrade option that opens Choose a plan\n' +
           '• Fixed: Change plan / Choose a plan opened a blank white page\n' +
           '• New plans: Starter, Standard and Custom. Choose and pay inside the app (Settings > Choose a plan)\n' +
@@ -67,10 +69,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.14_Update.apk',
+          '• Release APK: DairyDesk_v1.1.15_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.14_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.15_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '28.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };

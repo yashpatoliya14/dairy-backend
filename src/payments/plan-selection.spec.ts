@@ -26,7 +26,7 @@ describe('plan selection', () => {
   });
 
   it('prices Custom with the admin per-100 rates', () => {
-    expect(quoteSelection(sel({ tier: 'custom', customers: 100 }))).toMatchObject({ price: 99, quota: 100 });
+    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 396, quota: 400 });
   });
 
   it('rejects bad selections', () => {
@@ -34,6 +34,9 @@ describe('plan selection', () => {
     expect(parseSelection({ tier: 'starter', periodMonths: 3 })).toBeTypeOf('string');
     expect(parseSelection({ tier: 'custom' })).toBeTypeOf('string');
     expect(parseSelection({ tier: 'custom', customers: 12.5 })).toBeTypeOf('string');
+    // Custom is for more than Standard's 300 customers.
+    expect(parseSelection({ tier: 'custom', customers: 300 })).toMatch(/start at 301/);
+    expect(parseSelection({ tier: 'custom', customers: 301 })).toMatchObject({ customers: 301 });
   });
 
   it('applies a paid Starter plan: active, 150 customers, WhatsApp sends blocked', () => {
