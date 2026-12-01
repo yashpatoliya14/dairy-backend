@@ -591,10 +591,13 @@ export class DistributorsService {
     if (!PLAN_PERIODS[periodMonths]) {
       throw new BadRequestException(`periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`);
     }
-    // A new paid plan or a different customer count/period starts a fresh billing period today.
+    // A new, changed or lapsed (admin renewal) paid plan starts a fresh billing period today.
     if (
       customers !== null &&
-      (customers !== distributor.planCustomers || periodMonths !== distributor.planPeriodMonths || !distributor.planStartedAt)
+      (customers !== distributor.planCustomers ||
+        periodMonths !== distributor.planPeriodMonths ||
+        !distributor.planStartedAt ||
+        planSummary(distributor).status === 'expired')
     ) {
       distributor.planStartedAt = new Date();
     }

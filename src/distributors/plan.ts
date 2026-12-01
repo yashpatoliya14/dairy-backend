@@ -116,26 +116,30 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const created = signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup;
   const trialEndsAt = new Date(created.getTime() + TRIAL_DAYS * 86_400_000);
   const tier = isFixedTier(d.planTier) ? PLAN_TIERS[d.planTier] : null;
-  const paid = !!tier || isPlanCustomers(d.planCustomers);
-  const status = paid ? 'active' : now < trialEndsAt ? 'trial' : 'expired';
+  const hasPlan = !!tier || isPlanCustomers(d.planCustomers);
+  const months = PLAN_PERIODS[d.planPeriodMonths ?? 1] ? (d.planPeriodMonths ?? 1) : 1;
+  const started = d.planStartedAt ? new Date(d.planStartedAt) : null;
+  // planStartedAt anchors the paid period; it can be in the future when unused days were carried over.
+  const renewsAt = hasPlan && started ? new Date(started) : null;
+  renewsAt?.setMonth(renewsAt.getMonth() + months);
+  // A plan with no start date (old admin-set plans) never lapses on its own.
+  const paid = hasPlan && !(renewsAt && now >= renewsAt);
+  const status = paid ? 'active' : !hasPlan && now < trialEndsAt ? 'trial' : 'expired';
   const month = quotaMonthOf(now);
   const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;
-  const months = PLAN_PERIODS[d.planPeriodMonths ?? 1] ? (d.planPeriodMonths ?? 1) : 1;
+  // Priced even when lapsed, so the app can show the renewal price.
   const pricing = tier
     ? tierPrice(d.planTier as FixedTier, !!d.planWeekly, months)
-    : paid
+    : hasPlan
       ? planPrice(d.planCustomers!, d, months)
       : null;
-  const started = d.planStartedAt ? new Date(d.planStartedAt) : null;
-  const renewsAt = paid && started ? new Date(started) : null;
-  renewsAt?.setMonth(renewsAt.getMonth() + months);
   const all = status === 'trial';
 
   return {
     status,
-    tier: tier ? (d.planTier as FixedTier) : paid ? ('custom' as const) : null,
-    customers: tier ? tier.customers : paid ? d.planCustomers! : null,
-    features: tier
+    tier: tier ? (d.planTier as FixedTier) : hasPlan ? ('custom' as const) : null,
+    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : null,
+    features: tier && paid
       ? { monthly: tier.bills, biweekly: false, weekly: tier.bills && !!d.planWeekly, daily: false, qr: false }
       : {
           monthly: status !== 'expired',
@@ -144,7 +148,7 @@ export function planSummary(d: PlanFields, now = new Date()) {
           daily: all || (paid && !!d.planDaily),
           qr: all || (paid && !!d.planQr),
         },
-    quota: pricing?.quota ?? (all ? TRIAL_QUOTA : 0),
+    quota: paid ? pricing!.quota : all ? TRIAL_QUOTA : 0,
     used,
     month,
     trialEndsAt: trialEndsAt.toISOString(),
@@ -168,7 +172,9 @@ export function planBlockReason(
   count: number,
 ): string | null {
   if (plan.status === 'expired')
-    return 'Your 30-day free trial has ended. Contact us to choose a plan and keep sending WhatsApp messages.';
+    return plan.tier
+      ? 'Your plan has ended. Renew it in Settings > Choose a plan to keep sending WhatsApp messages.'
+      : 'Your 30-day free trial has ended. Choose a plan in Settings to keep sending WhatsApp messages.';
   if (plan.status === 'active' && plan.quota === 0)
     return 'Automatic WhatsApp messages are not in your plan. Upgrade your plan to send them.';
   if (kind === 'daily' && !plan.features.daily)

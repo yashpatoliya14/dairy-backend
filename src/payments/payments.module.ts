@@ -3,13 +3,13 @@ import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { AuthModule } from '../auth/auth.module.js';
 import { Distributor } from '../entities/distributor.entity.js';
 import { User } from '../entities/user.entity.js';
-import { PaymentsController } from './payments.controller.js';
+import { PaymentsController, RazorpayWebhookController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 
 @Module({
   // JwtAuthGuard needs the User and Distributor repositories in this module.
   imports: [AuthModule, MikroOrmModule.forFeature([Distributor, User])],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, RazorpayWebhookController],
   providers: [PaymentsService],
 })
 export class PaymentsModule {}

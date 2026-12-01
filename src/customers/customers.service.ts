@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -25,6 +26,7 @@ import { SendWhatsAppDto } from './dto/send-whatsapp.dto.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
 import { calculateCustomerLedger, calculateEntryTotal, roundToCurrency, type RawMilkRecord } from './billing.utils.js';
 import type { CreateOtherItemDto } from './dto/create-other-item.dto.js';
+import { planSummary } from '../distributors/plan.js';
 
 type LedgerRow = {
   cid: string;
@@ -66,8 +68,20 @@ export class CustomersService {
     return next;
   }
 
+  /** A paid plan caps active customers; trial and lapsed plans don't. */
+  private async assertCustomerRoom(distributor: Distributor, adding: number) {
+    const plan = planSummary(distributor);
+    if (plan.status !== 'active' || plan.customers === null || adding <= 0) return;
+    const have = await this.customers.count({ distributor, isActive: true });
+    if (have + adding > plan.customers)
+      throw new ForbiddenException(
+        `Your plan allows ${plan.customers} customers and you have ${have}. Upgrade your plan in Settings to add more.`,
+      );
+  }
+
   async bulkCreate(userId: string, dtos: BulkCustomerItemDto[]) {
     const distributor = await this.distributorFor(userId);
+    await this.assertCustomerRoom(distributor, dtos.filter((d) => d.name?.trim()).length);
     const settings = await this.settingsService.valuesFor(userId);
     const user = await this.userFor(userId);
     const em = this.customers.getEntityManager();
@@ -552,6 +566,7 @@ export class CustomersService {
 
   async create(userId: string, dto: CreateCustomerDto, attempt = 0): Promise<ReturnType<CustomersService['serialize']>> {
     const distributor = await this.distributorFor(userId);
+    if (attempt === 0) await this.assertCustomerRoom(distributor, 1);
     const settings = await this.settingsService.valuesFor(userId);
     const uniqueNumber = await this.nextUniqueNumber(distributor);
     const customer = this.customers.create({

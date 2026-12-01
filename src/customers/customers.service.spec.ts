@@ -321,7 +321,7 @@ describe('CustomersService - Milk Entries & Card', () => {
     mockCustomersRepo.find.mockResolvedValue([fakeCustomer]);
     mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
     // Bulk summary reads SQL rows (pg returns decimals as strings)
-    const execute = vi.fn(async (sql: string) =>
+    const execute = vi.fn(async (sql: string, _params?: unknown[]) =>
       sql.includes('FROM milk_entries')
         ? [{ cid: 'c1', d: '2026-11-05', liters: '2.00', total: '120.00' }]
         : [],
@@ -556,5 +556,22 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(result.customers[2].uniqueNumber).toBe('15');
     expect(result.customers[2].liters).toBe(2.5);
     expect(result.customers[2].price).toBe(70);
+  });
+
+  it('blocks adding customers past the paid plan limit (single and bulk)', async () => {
+    const fakeUser = { uid: 'u1' };
+    // Starter (150 customers) started today, so it is active.
+    const fakeDistributor = { did: 'd1', user: fakeUser, planTier: 'starter', planPeriodMonths: 1, planStartedAt: new Date() };
+    mockUsersRepo.findOne.mockResolvedValue(fakeUser);
+    mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
+    mockSettingsService.valuesFor.mockResolvedValue({ defaultLiters: 1, defaultPrice: 60 });
+    mockCustomersRepo.count = vi.fn().mockResolvedValue(150);
+
+    await expect(
+      service.create('u1', { name: 'A', phoneNumber: '9999999999', notificationChannel: 'whatsapp' } as any),
+    ).rejects.toThrow(/allows 150 customers/);
+    mockCustomersRepo.count.mockResolvedValue(149);
+    await expect(service.bulkCreate('u1', [{ name: 'A' }, { name: 'B' }] as any)).rejects.toThrow(/allows 150/);
+    expect(mockEntityManager.persist).not.toHaveBeenCalled();
   });
 });

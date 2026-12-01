@@ -12,7 +12,15 @@ import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
 import { planSummary } from '../distributors/plan.js';
-import { type PlanSelection, applySelection, parseSelection, quoteSelection, signatureValid } from './plan-selection.js';
+import {
+  type PlanSelection,
+  applySelection,
+  hmacValid,
+  parseSelection,
+  quoteSelection,
+  selectionCustomers,
+  signatureValid,
+} from './plan-selection.js';
 
 const ORDERS_URL = 'https://api.razorpay.com/v1/orders';
 
@@ -37,6 +45,11 @@ export class PaymentsService {
     const d = await this.distributorFor(userId);
     const amount = Math.round(quoteSelection(s).periodPrice * 100); // paise
     if (!Number.isInteger(amount) || amount < 100) throw new BadRequestException('Amount must be at least ₹1');
+    const [{ n }] = await this.conn().execute('SELECT count(*)::int AS n FROM customers WHERE did = ? AND is_active', [d.did]);
+    if (n > selectionCustomers(s))
+      throw new BadRequestException(
+        `You have ${n} customers but this plan allows ${selectionCustomers(s)}. Choose a bigger plan.`,
+      );
 
     const receipt = `plan_${Date.now()}`;
     const order = await this.razorpayOrder(keyId, keySecret, {
@@ -63,22 +76,53 @@ export class PaymentsService {
       throw new BadRequestException('Payment signature mismatch');
 
     const d = await this.distributorFor(userId);
-    // Only the first successful verify applies the plan; a repeat just returns it.
-    const rows = await this.conn().execute(
-      `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now()
-       WHERE order_id = ? AND did = ? AND status = 'created' RETURNING selection`,
-      [paymentId, orderId, d.did],
-    );
-    if (rows.length) {
-      const s = rows[0].selection as PlanSelection;
-      applySelection(d, s);
-      await this.distributors.getEntityManager().flush();
-      this.log.log(`Plan paid: did=${d.did} order=${orderId} tier=${s.tier}`);
-    } else {
-      const known = await this.conn().execute('SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?', [orderId, d.did]);
-      if (!known.length) throw new BadRequestException('Unknown order');
-    }
+    const paid = await this.markPaid(orderId, paymentId, d.did);
+    if (paid) return { success: true, plan: planSummary(paid) };
+    // Already applied (by the webhook or an earlier verify): just return the plan.
+    const known = await this.conn().execute('SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?', [orderId, d.did]);
+    if (!known.length) throw new BadRequestException('Unknown order');
+    await this.distributors.getEntityManager().refresh(d);
     return { success: true, plan: planSummary(d) };
+  }
+
+  /**
+   * Razorpay `order.paid` webhook: turns the plan on even when the app was closed
+   * or offline right after paying. Non-2xx makes Razorpay retry for 24h.
+   */
+  async handleWebhook(raw: Buffer | undefined, signature: string | undefined, body: any) {
+    const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
+    if (!secret) {
+      this.log.error('Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET is not set');
+      throw new ServiceUnavailableException('webhook not configured');
+    }
+    if (!raw || typeof signature !== 'string' || !hmacValid(raw, signature, secret))
+      throw new BadRequestException('Invalid webhook signature');
+    if (body?.event !== 'order.paid') return { ok: true };
+    const orderId = body?.payload?.order?.entity?.id;
+    const paymentId = body?.payload?.payment?.entity?.id;
+    if (typeof orderId !== 'string' || typeof paymentId !== 'string') return { ok: true };
+    await this.markPaid(orderId, paymentId);
+    return { ok: true };
+  }
+
+  /**
+   * Marks the order paid and applies its plan in one transaction, exactly once.
+   * Returns the updated distributor, or null when the order is unknown or already applied.
+   */
+  private async markPaid(orderId: string, paymentId: string, did?: string): Promise<Distributor | null> {
+    return this.distributors.getEntityManager().transactional(async (em) => {
+      const rows: { did: string; selection: PlanSelection }[] = await em.execute(
+        `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now()
+         WHERE order_id = ? AND status = 'created'${did ? ' AND did = ?' : ''} RETURNING did, selection`,
+        did ? [paymentId, orderId, did] : [paymentId, orderId],
+      );
+      if (!rows.length) return null;
+      const d = await em.findOneOrFail(Distributor, { did: rows[0].did }, { refresh: true });
+      applySelection(d, rows[0].selection);
+      await em.flush();
+      this.log.log(`Plan paid: did=${d.did} order=${orderId} payment=${paymentId} tier=${rows[0].selection.tier}`);
+      return d;
+    });
   }
 
   private selection(body: unknown) {

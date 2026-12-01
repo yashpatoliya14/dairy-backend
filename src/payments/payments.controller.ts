@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -29,5 +29,17 @@ export class PaymentsController {
   @HttpCode(200)
   verifyPayment(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     return this.payments.verifyPayment(req.user.sub, body);
+  }
+}
+
+/** Called by Razorpay (no app login): signed with RAZORPAY_WEBHOOK_SECRET over the raw body. */
+@Controller('api')
+export class RazorpayWebhookController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @Post('razorpay-webhook')
+  @HttpCode(200)
+  webhook(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-razorpay-signature') signature?: string) {
+    return this.payments.handleWebhook(req.rawBody, signature, req.body);
   }
 }

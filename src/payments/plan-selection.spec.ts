@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { planBlockReason, planSummary, type PlanFields } from '../distributors/plan.js';
-import { applySelection, parseSelection, quoteSelection, signatureValid } from './plan-selection.js';
+import { applySelection, hmacValid, parseSelection, quoteSelection, signatureValid } from './plan-selection.js';
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
@@ -54,6 +54,44 @@ describe('plan selection', () => {
   });
 });
 
+describe('plan period', () => {
+  const day = 86_400_000;
+
+  it('expires a paid plan at its renewal date and keeps the tier for the renew button', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now); // 2027-03-01 -> renews 2027-04-01
+    expect(planSummary(d, new Date('2027-03-31T10:00:00Z')).status).toBe('active');
+    const p = planSummary(d, new Date('2027-04-01T10:00:01Z'));
+    expect(p).toMatchObject({ status: 'expired', tier: 'standard', quota: 0, renewsAt: '2027-04-01T10:00:00.000Z' });
+    expect(p.features).toMatchObject({ monthly: false, weekly: false });
+    expect(planBlockReason(p, 'bill', 1)).toMatch(/plan has ended/);
+  });
+
+  it('renewing early starts the new period when the old one ends', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now);
+    applySelection(d, sel({ tier: 'standard' }), new Date(now.getTime() + 20 * day));
+    expect(planSummary(d, now).renewsAt).toBe('2027-05-01T10:00:00.000Z');
+  });
+
+  it('switching plans carries unused days over by value', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'starter' }), now); // ₹150/month, renews 2027-04-01 (31 days)
+    const later = new Date(now.getTime() + 11 * day); // 20 days of Starter left = ₹96.77
+    applySelection(d, sel({ tier: 'standard' }), later); // ₹299/month -> ~10 days credit
+    const start = new Date(d.planStartedAt!).getTime();
+    expect((start - later.getTime()) / day).toBeCloseTo((20 * 150) / 299, 5);
+  });
+
+  it('a lapsed plan restarts from the payment day', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'starter' }), now);
+    const late = new Date('2027-06-01T00:00:00Z');
+    applySelection(d, sel({ tier: 'starter' }), late);
+    expect(new Date(d.planStartedAt!).getTime()).toBe(late.getTime());
+  });
+});
+
 describe('signatureValid', () => {
   const secret = 'test-secret';
   const good = createHmac('sha256', secret).update('order_1|pay_1').digest('hex');
@@ -61,5 +99,14 @@ describe('signatureValid', () => {
     expect(signatureValid('order_1', 'pay_1', good, secret)).toBe(true);
     expect(signatureValid('order_1', 'pay_2', good, secret)).toBe(false);
     expect(signatureValid('order_1', 'pay_1', 'short', secret)).toBe(false);
+  });
+});
+
+describe('hmacValid', () => {
+  it('checks a webhook body signature', () => {
+    const body = Buffer.from('{"event":"order.paid"}');
+    const sig = createHmac('sha256', 'wh').update(body).digest('hex');
+    expect(hmacValid(body, sig, 'wh')).toBe(true);
+    expect(hmacValid(body, sig, 'other')).toBe(false);
   });
 });

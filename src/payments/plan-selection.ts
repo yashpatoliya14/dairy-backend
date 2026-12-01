@@ -10,6 +10,7 @@ import {
   isFixedTier,
   isPlanCustomers,
   planPrice,
+  planSummary,
   tierPrice,
 } from '../distributors/plan.js';
 
@@ -52,21 +53,38 @@ export function quoteSelection(s: PlanSelection) {
     : planPrice(s.customers!, { planWeekly: s.weekly, planBiweekly: s.biweekly, planDaily: s.daily, planQr: s.qr }, s.periodMonths);
 }
 
-/** Turn on a paid selection; the billing period starts now. */
+/**
+ * Turn on a paid selection. Unused days of a running plan carry over, scaled by price
+ * (same plan: the new period starts when the old one ends), so paying early never loses money.
+ */
 export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()) {
+  const current = planSummary(d, now);
+  let start = now;
+  if (current.status === 'active' && current.renewsAt && current.price > 0) {
+    const left = new Date(current.renewsAt).getTime() - now.getTime();
+    start = new Date(now.getTime() + Math.max(0, left) * (current.price / quoteSelection(s).price));
+  }
   d.planTier = s.tier;
-  d.planCustomers = isFixedTier(s.tier) ? PLAN_TIERS[s.tier].customers : s.customers;
+  d.planCustomers = selectionCustomers(s);
   d.planWeekly = s.weekly;
   d.planBiweekly = s.biweekly;
   d.planDaily = s.daily;
   d.planQr = s.qr;
   d.planPeriodMonths = s.periodMonths;
-  d.planStartedAt = now;
+  d.planStartedAt = start;
 }
 
-/** Razorpay checkout signature: HMAC-SHA256(order_id|payment_id) with the key secret, compared in constant time. */
-export function signatureValid(orderId: string, paymentId: string, signature: string, secret: string) {
-  const expected = Buffer.from(createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex'));
+/** Hex HMAC-SHA256 of `payload` with `secret`, compared in constant time. */
+export function hmacValid(payload: string | Buffer, signature: string, secret: string) {
+  const expected = Buffer.from(createHmac('sha256', secret).update(payload).digest('hex'));
   const got = Buffer.from(signature);
   return expected.length === got.length && timingSafeEqual(expected, got);
 }
+
+/** Razorpay checkout signature: HMAC of "order_id|payment_id" with the key secret. */
+export const signatureValid = (orderId: string, paymentId: string, signature: string, secret: string) =>
+  hmacValid(`${orderId}|${paymentId}`, signature, secret);
+
+/** Customers a selection allows. */
+export const selectionCustomers = (s: PlanSelection) =>
+  isFixedTier(s.tier) ? PLAN_TIERS[s.tier].customers : s.customers!;
