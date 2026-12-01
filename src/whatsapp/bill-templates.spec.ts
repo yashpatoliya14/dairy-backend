@@ -26,16 +26,21 @@ describe('localizedBillTemplate', () => {
     ]);
   });
 
-  it('weekly/biweekly: 7 params, one-line localized summary, no empty or multi-line params', () => {
+  it('weekly/biweekly: 7 params, every day joined with " | " plus the total, no empty params', () => {
+    const days = [
+      { date: '29-11', liters: 2, amount: 120 },
+      { date: '30-11', liters: 0, amount: 0 },
+      { date: '01-12', liters: 2.5, amount: 400 }, // milk + ghee
+    ];
     const t = localizedBillTemplate({
-      ...base, distributorPhone: '', kind: 'biweekly', lang: 'hi', date: '17-11-2026', periodTo: '01-12-2026', liters: 30, amount: 1800, totalDue: 2500,
+      ...base, distributorPhone: '', kind: 'biweekly', lang: 'hi', date: '29-11-2026', periodTo: '01-12-2026', liters: 4.5, amount: 520, totalDue: 2500, days,
     });
     expect(t.name).toBe('milk_biweekly_statement_hi');
     expect(t.languageCode).toBe('hi');
     expect(t.params).toHaveLength(7);
-    expect(t.params[3]).toBe('दूध 30 लीटर · राशि ₹1800.00 · कुल बकाया ₹2500.00');
+    expect(t.params[3]).toBe('29-11 2 लीटर ₹120.00 | 30-11 - | 01-12 2.5 लीटर ₹400.00 | कुल 4.5 लीटर ₹520.00 · बकाया ₹2500.00');
     expect(t.params[6]).toBe('-');
     expect(localizedBillTemplate({ ...base, kind: 'weekly', lang: 'en', date: 'a', periodTo: 'b', liters: 7, amount: 420, totalDue: 420 }).params[3])
-      .toBe('7 L milk · Amount ₹420.00 · Total due ₹420.00');
+      .toBe('Total 7 L ₹420.00 · Due ₹420.00');
   });
 });

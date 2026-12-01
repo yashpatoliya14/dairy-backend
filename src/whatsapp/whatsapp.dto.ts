@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   IsBoolean,
   IsArray,
   IsIn,
@@ -41,6 +42,18 @@ export class SendTemplateMessageRequest {
   bodyParameters?: string[];
 }
 
+export class BillDayRequest {
+  @IsString()
+  @Matches(/^[\d\- /.A-Za-z]{1,12}$/)
+  date!: string;
+
+  @IsNumber()
+  liters!: number;
+
+  @IsNumber()
+  amount!: number;
+}
+
 export class SendBillMessageRequest {
   @IsString()
   @Matches(phonePattern)
@@ -72,6 +85,13 @@ export class SendBillMessageRequest {
   @IsOptional()
   @IsString()
   periodTo?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(31)
+  @ValidateNested({ each: true })
+  @Type(() => BillDayRequest)
+  days?: BillDayRequest[];
 
   @ValidateIf((dto: SendBillMessageRequest) => dto.type === 'monthly')
   @IsNumber()

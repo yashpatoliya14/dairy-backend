@@ -10,7 +10,7 @@ import axios, { AxiosError, AxiosInstance } from 'axios';
 import { calculateEntryTotal, roundToCurrency } from '../customers/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
 import { planBlockReason, planSummary } from '../distributors/plan.js';
-import { BillLang, localizedBillTemplate } from './bill-templates.js';
+import { BillDay, BillLang, localizedBillTemplate } from './bill-templates.js';
 
 export interface DailyMilkDeliveryParamsInput {
   customerName: string;
@@ -135,6 +135,7 @@ export interface SendBillMessageDto {
   language?: BillLang;
   periodFrom?: string;
   periodTo?: string;
+  days?: BillDay[];
   liters?: number; // e.g. 2.5
   totalLiters?: number;
   ratePerLiter: number; // e.g. 60
@@ -584,6 +585,7 @@ export class WhatsAppService {
       distributorPhone,
       date: (monthly ? dto.monthName : kind === 'daily' ? dto.date : dto.periodFrom) ?? '-',
       periodTo: dto.periodTo,
+      days: dto.days,
       liters: Number((monthly ? dto.totalLiters : dto.liters) ?? 0),
       rate: Number(dto.ratePerLiter ?? 0),
       amount: Number((monthly ? dto.monthlyAmount : dto.totalAmount) ?? 0),

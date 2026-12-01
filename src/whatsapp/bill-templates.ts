@@ -30,11 +30,18 @@ const TEMPLATES: Record<BillKind, Record<BillLang, [string, string]>> = {
   },
 };
 
-const WORDS: Record<BillLang, { l: string; milk: string; amount: string; due: string }> = {
-  en: { l: 'L', milk: 'milk', amount: 'Amount', due: 'Total due' },
-  hi: { l: 'लीटर', milk: 'दूध', amount: 'राशि', due: 'कुल बकाया' },
-  gu: { l: 'લિટર', milk: 'દૂધ', amount: 'રકમ', due: 'કુલ બાકી' },
+const WORDS: Record<BillLang, { l: string; total: string; due: string }> = {
+  en: { l: 'L', total: 'Total', due: 'Due' },
+  hi: { l: 'लीटर', total: 'कुल', due: 'बकाया' },
+  gu: { l: 'લિટર', total: 'કુલ', due: 'બાકી' },
 };
+
+/** One day of a weekly / bi-weekly bill: date label (e.g. "01-12"), liters, amount. */
+export interface BillDay {
+  date: string;
+  liters: number;
+  amount: number;
+}
 
 export interface LocalizedBillInput {
   kind: BillKind;
@@ -51,6 +58,8 @@ export interface LocalizedBillInput {
   amount: number;
   previousDue?: number;
   totalDue?: number;
+  /** weekly/biweekly: each day of the period, joined into {{4}}. */
+  days?: BillDay[];
 }
 
 const money = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
@@ -78,10 +87,15 @@ export function localizedBillTemplate(b: LocalizedBillInput) {
       ...tail,
     ];
   } else {
-    const summary = b.lang === 'en'
-      ? `${qty} ${w.milk} · ${w.amount} ₹${money(b.amount)} · ${w.due} ₹${money(b.totalDue ?? 0)}`
-      : `${w.milk} ${qty} · ${w.amount} ₹${money(b.amount)} · ${w.due} ₹${money(b.totalDue ?? 0)}`;
-    params = [b.customerName, b.date, b.periodTo ?? b.date, summary, ...tail];
+    // Every day joined with " | " (a parameter cannot hold newlines), then the period total and
+    // the balance due, which the template has no other line for.
+    const days = (b.days ?? []).map((d) =>
+      d.liters === 0 && d.amount === 0
+        ? `${d.date} -`
+        : `${d.date} ${litres(d.liters)} ${w.l} ₹${money(d.amount)}`,
+    );
+    days.push(`${w.total} ${qty} ₹${money(b.amount)} · ${w.due} ₹${money(b.totalDue ?? 0)}`);
+    params = [b.customerName, b.date, b.periodTo ?? b.date, days.join(' | '), ...tail];
   }
   return { name, languageCode, params: params.map(clean) };
 }
