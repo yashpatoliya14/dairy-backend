@@ -87,6 +87,23 @@ describe('WhatsAppService.sendBillMessage', () => {
     vi.restoreAllMocks();
   });
 
+  it('Messages-tab daily send uses the new localized daily template', async () => {
+    const row = {
+      uid: 'u1', did: 'd1', cid: 'c1', name: 'Haresh', phoneNumber: '9104152524',
+      dairyName: 'Shree Khodiyar Dairy', liters: 1, price: 70,
+    };
+    mockRepo.findOne.mockResolvedValue(row);
+    mockRepo.getEntityManager = () => ({ getConnection: () => ({ execute: vi.fn(async () => []) }) });
+    vi.spyOn(service, 'updateMessageStatus').mockResolvedValue({} as any);
+
+    const res = await service.sendDailyEntry('u1', { customerId: 'c1', date: '2026-12-02', language: 'gu' });
+
+    expect(res.success).toBe(true);
+    const template = (requests[0].body as any).template;
+    expect(template.name).toBe('milk_daily_bill_gu_1');
+    expect(template.components[0].parameters[0].text).toBe('Haresh');
+  });
+
   it('sends daily bills using the 9-parameter daily_milk_delivery_update template', async () => {
     const result = await service.sendBillMessage({
       to: '919876543210',

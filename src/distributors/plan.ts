@@ -33,7 +33,8 @@ export const PLAN_PERIODS: Record<number, { label: string; discount: number }> =
 // Fixed plans a dairy buys in the app; 'custom' uses PLAN_RATES/PLAN_PERIODS above.
 // Prices are per month; yearly billing takes the discount off 12 months.
 export const PLAN_TIERS = {
-  starter: { customers: 150, price: 150, weeklyPrice: null, yearlyDiscount: 0.1, bills: false },
+  // Yearly Starter is exactly ₹135/month (₹1620/year).
+  starter: { customers: 150, price: 149, weeklyPrice: null, yearlyDiscount: 1 - 135 / 149, bills: false },
   standard: { customers: 300, price: 299, weeklyPrice: 399, yearlyDiscount: 0.15, bills: true },
 } as const;
 export type FixedTier = keyof typeof PLAN_TIERS;

@@ -211,6 +211,7 @@ export interface BulkMessageJob {
   jobId: string;
   userId: string;
   date: string;
+  language?: BillLang;
   totalSelected: number;
   eligibleCount: number;
   ineligibleCount: number;
@@ -1319,20 +1320,47 @@ export class WhatsAppService {
         }
       }
 
-      const billResult = await this.sendBillMessage({
-        to: phone,
-        customerName: customer.name,
-        liters,
-        ratePerLiter: price,
-        totalAmount: total,
-        monthToDateBill: monthToDateBill > 0 ? monthToDateBill : total,
-        previousDue,
-        type: 'daily',
-        date: formattedDate,
-        distributorName,
-        distributorPhone,
-        useTemplate: true,
-      });
+      // New localized daily template (milk_daily_bill_*); the old approved template is the fallback.
+      let billResult: { messageId?: string; formattedMessage?: string };
+      try {
+        const owner = (user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`).trim();
+        const dairyName = distributor.dairyName?.trim() || owner || 'Dairy';
+        const tpl = localizedBillTemplate({
+          kind: 'daily',
+          lang: dto.language ?? 'en',
+          customerName: customer.name,
+          dairyName,
+          distributorName: owner || dairyName,
+          distributorPhone: user.phoneNumber?.trim() || '-',
+          date: formattedDate,
+          liters,
+          rate: price,
+          amount: total,
+        });
+        const { messageId } = await this.sendTemplateMessage({
+          to: this.normalizePhoneNumber(phone),
+          templateName: tpl.name,
+          languageCode: tpl.languageCode,
+          bodyParameters: tpl.params,
+        });
+        billResult = { messageId, formattedMessage: tpl.params.join(' | ') };
+      } catch (tplErr: unknown) {
+        this.logger.warn(`Localized daily template failed (${this.errorMessage(tplErr)}); using the old template`);
+        billResult = await this.sendBillMessage({
+          to: phone,
+          customerName: customer.name,
+          liters,
+          ratePerLiter: price,
+          totalAmount: total,
+          monthToDateBill: monthToDateBill > 0 ? monthToDateBill : total,
+          previousDue,
+          type: 'daily',
+          date: formattedDate,
+          distributorName,
+          distributorPhone,
+          useTemplate: true,
+        });
+      }
 
       await this.updateMessageStatus(userId, {
         customerId: customer.cid,
@@ -1453,6 +1481,7 @@ export class WhatsAppService {
       jobId,
       userId,
       date: dto.date,
+      language: dto.language,
       totalSelected: dto.customerIds.length,
       eligibleCount: eligibleCustomers.length,
       ineligibleCount,
@@ -1557,6 +1586,7 @@ export class WhatsAppService {
         const res = await this.sendDailyEntry(job.userId, {
           customerId: customer.cid,
           date: dateStr,
+          language: job.language,
         });
 
         if (res.success) {

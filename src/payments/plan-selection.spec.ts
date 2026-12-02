@@ -12,8 +12,9 @@ const sel = (b: object) => {
 };
 
 describe('plan selection', () => {
-  it('prices Starter: ₹150/month, yearly 10% off, no WhatsApp quota', () => {
-    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({ price: 150, quota: 0, periodPrice: 150 });
+  it('prices Starter: ₹149/month, yearly ₹135/month, no WhatsApp quota', () => {
+    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({ price: 149, quota: 0, periodPrice: 149 });
+    expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 }))).toMatchObject({ price: 135, periodPrice: 1620 });
     expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 })).periodPrice).toBe(1620);
     expect(sel({ tier: 'starter', weekly: true }).weekly).toBe(false);
   });
@@ -79,11 +80,11 @@ describe('plan period', () => {
 
   it('switching plans carries unused days over by value', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'starter' }), now); // ₹150/month, renews 2027-04-01 (31 days)
+    applySelection(d, sel({ tier: 'starter' }), now); // ₹149/month, renews 2027-04-01 (31 days)
     const later = new Date(now.getTime() + 11 * day); // 20 days of Starter left = ₹96.77
     applySelection(d, sel({ tier: 'standard' }), later); // ₹299/month -> ~10 days credit
     const start = new Date(d.planStartedAt!).getTime();
-    expect((start - later.getTime()) / day).toBeCloseTo((20 * 150) / 299, 5);
+    expect((start - later.getTime()) / day).toBeCloseTo((20 * 149) / 299, 5);
   });
 
   it('moving to a cheaper plan keeps unused days without multiplying them', () => {

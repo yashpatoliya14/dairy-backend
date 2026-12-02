@@ -227,6 +227,11 @@ export class SendDailyEntryDto {
   @IsOptional()
   @IsString()
   message?: string;
+
+  /** App language (v1.1.20+): sends the localized milk_daily_bill_* template. */
+  @IsOptional()
+  @IsIn(['en', 'hi', 'gu'])
+  language?: 'en' | 'hi' | 'gu';
 }
 
 export class SendDailyEntryBulkDto {
@@ -237,5 +242,10 @@ export class SendDailyEntryBulkDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date must be YYYY-MM-DD' })
   date!: string;
+
+  /** App language (v1.1.20+): sends the localized milk_daily_bill_* template. */
+  @IsOptional()
+  @IsIn(['en', 'hi', 'gu'])
+  language?: 'en' | 'hi' | 'gu';
 }
 
