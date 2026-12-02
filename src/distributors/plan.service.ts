@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
-import { MessageKind, planBlockReason, planSummary, quotaMonthOf } from './plan.js';
+import { MessageKind, istDayOf, planBlockReason, planSummary, quotaMonthOf } from './plan.js';
 
 @Injectable()
 export class PlanService {
@@ -39,12 +39,24 @@ export class PlanService {
   async run<T>(userId: string, kind: MessageKind, count: number, send: () => Promise<T>): Promise<T> {
     const did = await this.didFor(userId);
     await this.consume(did, kind, count);
+    let result: T;
     try {
-      return await send();
+      result = await send();
     } catch (err) {
       await this.refund(did, count);
       throw err;
     }
+    await this.countSentToday(did, count);
+    return result;
+  }
+
+  /** Adds to today's bill-message count shown on the dashboard (daily messages are logged separately). */
+  async countSentToday(did: string, count: number) {
+    const day = istDayOf(new Date());
+    await this.distributors.getEntityManager().getConnection().execute(
+      'UPDATE distributors SET sent_day_count = CASE WHEN sent_day = ? THEN sent_day_count ELSE 0 END + ?, sent_day = ? WHERE did = ?',
+      [day, count, day, did],
+    );
   }
 
   /** Give back messages that were reserved but failed to send. */

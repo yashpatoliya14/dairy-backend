@@ -60,4 +60,11 @@ export class Distributor {
 
   @Property({ type: 'integer', fieldName: 'quota_used', default: 0 })
   quotaUsed?: number = 0;
+
+  /** Day (YYYY-MM-DD, IST) that [sentDayCount] counts bill messages for. */
+  @Property({ type: 'string', fieldName: 'sent_day', nullable: true })
+  sentDay?: string | null;
+
+  @Property({ type: 'integer', fieldName: 'sent_day_count', default: 0 })
+  sentDayCount?: number = 0;
 }

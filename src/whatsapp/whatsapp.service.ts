@@ -1086,6 +1086,8 @@ export class WhatsAppService {
         pendingCount,
         failedCount,
         notSentCount,
+        // Weekly/monthly/other bills sent that day (only tracked for the current day).
+        billSentCount: distributor.sentDay === effectiveDateStr ? (distributor.sentDayCount ?? 0) : 0,
       },
       customers: customerItems,
     };

@@ -59,6 +59,11 @@ export interface PlanFields {
 }
 
 /** Quota month in IST, e.g. "2026-11". */
+/** Today's date (YYYY-MM-DD) in India time. */
+export function istDayOf(now: Date) {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
 export function quotaMonthOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
 }

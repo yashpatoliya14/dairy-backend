@@ -85,6 +85,9 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_qr boolean NOT NULL DEFAULT false;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_month varchar(7);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_used integer NOT NULL DEFAULT 0;
+    -- Weekly/monthly/other bill messages sent today (daily messages are counted from daily_message_logs)
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day varchar(10);
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day_count integer NOT NULL DEFAULT 0;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_tier varchar(16);

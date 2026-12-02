@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planBlockReason, planPrice, planSummary, quotaMonthOf } from './plan.js';
+import { istDayOf, planBlockReason, planPrice, planSummary, quotaMonthOf } from './plan.js';
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
@@ -78,5 +78,12 @@ describe('plan', () => {
     expect(planPrice(37, {}).quota).toBe(37);
     expect(planPrice(33, { planBiweekly: true }).quota).toBe(66);
     expect(planSummary({ createdAt: old, planCustomers: 150 }, now).status).toBe('active');
+  });
+});
+
+describe('istDayOf', () => {
+  it('rolls to the next day at midnight India time', () => {
+    expect(istDayOf(new Date('2026-12-02T18:29:00Z'))).toBe('2026-12-02');
+    expect(istDayOf(new Date('2026-12-02T18:30:00Z'))).toBe('2026-12-03');
   });
 });
