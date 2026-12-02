@@ -59,13 +59,16 @@ export function quoteSelection(s: PlanSelection) {
 /**
  * Turn on a paid selection. Unused days of a running plan carry over, scaled by price
  * (same plan: the new period starts when the old one ends), so paying early never loses money.
+ * Moving to a cheaper plan keeps the days as they are instead of multiplying them: otherwise
+ * a few switches from a large Custom plan to Starter pushed renewal decades ahead.
  */
 export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()) {
   const current = planSummary(d, now);
   let start = now;
   if (current.status === 'active' && current.renewsAt && current.price > 0) {
     const left = new Date(current.renewsAt).getTime() - now.getTime();
-    start = new Date(now.getTime() + Math.max(0, left) * (current.price / quoteSelection(s).price));
+    const scale = Math.min(1, current.price / quoteSelection(s).price);
+    start = new Date(now.getTime() + Math.max(0, left) * scale);
   }
   d.planTier = s.tier;
   d.planCustomers = selectionCustomers(s);

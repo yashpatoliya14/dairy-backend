@@ -86,6 +86,18 @@ describe('plan period', () => {
     expect((start - later.getTime()) / day).toBeCloseTo((20 * 150) / 299, 5);
   });
 
+  it('moving to a cheaper plan keeps unused days without multiplying them', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'custom', customers: 5000, periodMonths: 12 }), now);
+    const oldRenewal = new Date(planSummary(d, now).renewsAt!).getTime();
+    for (let i = 0; i < 5; i++) {
+      applySelection(d, sel({ tier: 'starter' }), now);
+      applySelection(d, sel({ tier: 'standard' }), now);
+    }
+    // Never later than the old renewal plus one month of the new plan.
+    expect(new Date(planSummary(d, now).renewsAt!).getTime()).toBeLessThanOrEqual(oldRenewal + 31 * day);
+  });
+
   it('a lapsed plan restarts from the payment day', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'starter' }), now);

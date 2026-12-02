@@ -33,22 +33,25 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.18',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.19',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 80,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 81,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.18',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.19',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.18 Update Available! 🚀',
+        'DairyDesk v1.1.19 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Payment QR now fills its box on the milk card PDF\n' +
+        '• Other items are named "Other" by default: just enter the price, or tap the name to change it\n' +
+          '• Milk + / - buttons now change by 0.50 L\n' +
+          '• Fixed: plan renewal date could jump years ahead after switching plans\n' +
+          '• Payment QR now fills its box on the milk card PDF\n' +
           '• Bill screen: the calendar now shows all 12 months to pick from\n' +
           '• Home screen message count now includes weekly and monthly bills\n' +
           '• 4 daily reminders by default: morning delivery, afternoon bill check, evening delivery, night messages\n' +
@@ -77,10 +80,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.18_Update.apk',
+          '• Release APK: DairyDesk_v1.1.19_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.18_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.19_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
