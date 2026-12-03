@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -17,6 +18,7 @@ import {
   applySelection,
   applyTopup,
   parseTopup,
+  resetPlan,
   quoteTopup,
   hmacValid,
   parseSelection,
@@ -94,6 +96,21 @@ export class PaymentsService {
       [order.id, d.did, amount, JSON.stringify({ topup: messages })],
     );
     return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName, messages };
+  }
+
+  /** Only the test (dev) server allows a plan reset; the live server never does. */
+  private resetAllowed() {
+    return this.config.get<string>('APP_ENV') === 'development' || this.config.get<string>('RENDER') === 'true';
+  }
+
+  /** Test helper: clears the plan and restarts the free trial, so purchases can be tried again. */
+  async resetForTesting(userId: string) {
+    if (!this.resetAllowed()) throw new ForbiddenException('Plan reset is only available on the test server.');
+    const d = await this.distributorFor(userId);
+    resetPlan(d);
+    await this.distributors.getEntityManager().flush();
+    this.log.warn(`Plan reset for testing: did=${d.did}`);
+    return { success: true, plan: planSummary(d) };
   }
 
   async verifyPayment(userId: string, body: any) {

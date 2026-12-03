@@ -531,6 +531,7 @@ describe('CustomersService - Milk Entries & Card', () => {
     const fakeDistributor = { did: 'd1', user: fakeUser };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
+    mockCustomersRepo.count = vi.fn().mockResolvedValue(0); // trial (Starter) checks room for new customers
     mockSettingsService.valuesFor.mockResolvedValue({
       defaultLiters: 1.5,
       defaultPrice: 50.0,

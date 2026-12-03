@@ -68,10 +68,10 @@ export class CustomersService {
     return next;
   }
 
-  /** A paid plan caps active customers; trial and lapsed plans don't. */
+  /** A paid plan and the free trial (Starter: 100) cap active customers; lapsed plans don't. */
   private async assertCustomerRoom(distributor: Distributor, adding: number) {
     const plan = planSummary(distributor);
-    if (plan.status !== 'active' || plan.customers === null || adding <= 0) return;
+    if (plan.status === 'expired' || plan.customers === null || adding <= 0) return;
     const have = await this.customers.count({ distributor, isActive: true });
     if (have + adding > plan.customers)
       throw new ForbiddenException(

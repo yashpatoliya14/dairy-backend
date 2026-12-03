@@ -61,6 +61,10 @@ export class Distributor {
   @Property({ type: 'integer', fieldName: 'quota_used', default: 0 })
   quotaUsed?: number = 0;
 
+  /** Restarts the free trial (test reset); null means the trial runs from signup. */
+  @Property({ type: 'datetime', fieldName: 'trial_started_at', nullable: true })
+  trialStartedAt?: Date | null;
+
   /** Month (YYYY-MM, IST) the extra messages in [topupMessages] are for. */
   @Property({ type: 'string', fieldName: 'topup_month', nullable: true })
   topupMonth?: string | null;

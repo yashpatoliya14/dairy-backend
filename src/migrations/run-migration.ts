@@ -91,6 +91,8 @@ export async function runMigration() {
     -- Extra WhatsApp messages bought (top-up) for one quota month
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS topup_month varchar(7);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS topup_messages integer NOT NULL DEFAULT 0;
+    -- Set by the test-server plan reset to restart the free trial
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS trial_started_at timestamptz;
     -- Undo plan starts pushed years ahead by the old carry-over bug (cheaper plans multiplied unused days).
     UPDATE public.distributors SET plan_started_at = now() WHERE plan_started_at > now() + interval '24 months';
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;

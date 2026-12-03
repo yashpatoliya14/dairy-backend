@@ -44,6 +44,17 @@ describe('PaymentsService', () => {
     expect(d.planTier).toBeUndefined();
   });
 
+  it('plan reset works only on the test server', async () => {
+    d.planTier = 'standard';
+    d.planStartedAt = new Date();
+    await expect(service.resetForTesting('u1')).rejects.toThrow(/only available on the test server/);
+    expect(d.planTier).toBe('standard');
+    env.APP_ENV = 'development';
+    const res = await service.resetForTesting('u1');
+    expect(d.planTier).toBeNull();
+    expect(res.plan).toMatchObject({ status: 'trial', quota: 100 });
+  });
+
   it('webhook order.paid applies the plan exactly once', async () => {
     const { raw, sig, body } = webhook();
     await service.handleWebhook(raw, sig, body);

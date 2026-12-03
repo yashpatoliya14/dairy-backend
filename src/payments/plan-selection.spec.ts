@@ -8,6 +8,7 @@ import {
   hmacValid,
   parseSelection,
   parseTopup,
+  resetPlan,
   quoteSelection,
   quoteTopup,
   signatureValid,
@@ -103,6 +104,21 @@ describe('plan period', () => {
     const late = new Date('2027-06-01T00:00:00Z');
     applySelection(d, sel({ tier: 'starter' }), late);
     expect(new Date(d.planStartedAt!).getTime()).toBe(late.getTime());
+  });
+});
+
+describe('test reset', () => {
+  it('clears plan, extra messages and usage, and restarts the free trial', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'custom', customers: 500, periodMonths: 12 }), now);
+    applyTopup(d, 1000, now);
+    d.quotaMonth = '2027-03';
+    d.quotaUsed = 400;
+    resetPlan(d, now);
+    const p = planSummary(d, now);
+    expect(p).toMatchObject({ status: 'trial', tier: null, customers: 100, quota: 100, used: 0, topup: 0 });
+    // After a reset any plan can be bought again: nothing is a downgrade any more.
+    expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toBeNull();
   });
 });
 

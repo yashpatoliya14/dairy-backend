@@ -32,6 +32,13 @@ export class PaymentsController {
     return this.payments.createTopupOrder(req.user.sub, body);
   }
 
+  /** Test server only: clear the plan and restart the free trial. */
+  @Post('dev/reset-plan')
+  @HttpCode(200)
+  resetPlan(@Req() req: AuthenticatedRequest) {
+    return this.payments.resetForTesting(req.user.sub);
+  }
+
   @Post('verify-payment')
   @HttpCode(200)
   verifyPayment(@Req() req: AuthenticatedRequest, @Body() body: unknown) {

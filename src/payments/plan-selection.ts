@@ -97,6 +97,23 @@ export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) 
   };
 }
 
+/** Test-server reset: no plan, no extra messages, nothing used, and a fresh 30-day trial. */
+export function resetPlan(d: PlanFields, now = new Date()) {
+  d.planTier = null;
+  d.planCustomers = null;
+  d.planStartedAt = null;
+  d.planPeriodMonths = 1;
+  d.planWeekly = false;
+  d.planBiweekly = false;
+  d.planDaily = false;
+  d.planQr = false;
+  d.topupMessages = 0;
+  d.topupMonth = null;
+  d.quotaUsed = 0;
+  d.quotaMonth = null;
+  d.trialStartedAt = now;
+}
+
 /** Adds bought messages to this month's top-up (a new month starts from zero). */
 export function applyTopup(d: PlanFields, messages: number, now = new Date()) {
   const month = planSummary(d, now).month;

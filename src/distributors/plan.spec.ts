@@ -33,10 +33,11 @@ describe('plan', () => {
     expect(p.periodLabel).toBe('Yearly');
   });
 
-  it('trial gives everything with 300 messages for 30 days, then expires', () => {
+  it('trial is Starter for 30 days (100 customers, 100 messages of any kind), then expires', () => {
     const trial = planSummary({ createdAt: new Date('2027-02-10') }, now);
     expect(trial.status).toBe('trial');
-    expect(trial.quota).toBe(300);
+    expect(trial.quota).toBe(100);
+    expect(trial.customers).toBe(100);
     expect(trial.features.daily).toBe(true);
 
     const expired = planSummary({ createdAt: old }, now);
@@ -56,6 +57,12 @@ describe('plan', () => {
     const month = quotaMonthOf(now);
     expect(planSummary({ createdAt: old, planTier: 'standard', topupMonth: month, topupMessages: 500 }, now).quota).toBe(700);
     expect(planSummary({ createdAt: old, planTier: 'standard', topupMonth: '2027-02', topupMessages: 500 }, now).quota).toBe(200);
+  });
+
+  it('a restarted trial (test reset) runs 30 days from the reset', () => {
+    const d = { createdAt: old, trialStartedAt: '2027-02-20T00:00:00Z' };
+    expect(planSummary(d, now).status).toBe('trial');
+    expect(planSummary(d, new Date('2027-03-23T00:00:00Z')).status).toBe('expired');
   });
 
   it('accounts older than launch get 30 days from launch', () => {

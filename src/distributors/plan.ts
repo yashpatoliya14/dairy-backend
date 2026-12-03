@@ -5,7 +5,9 @@ export const PLAN_MAX_CUSTOMERS = 100_000;
 export const isPlanCustomers = (n: unknown): n is number =>
   Number.isInteger(n) && (n as number) >= 1 && (n as number) <= PLAN_MAX_CUSTOMERS;
 export const TRIAL_DAYS = 30;
-export const TRIAL_QUOTA = 300;
+// The free trial is the Starter plan for 30 days: 100 customers, 100 messages.
+export const TRIAL_QUOTA = 100;
+export const TRIAL_CUSTOMERS = 100;
 // Accounts that existed before plans launched get their 30 free days from launch, not signup.
 export const PLAN_LAUNCH = new Date('2026-11-29T00:00:00+05:30');
 export const MSG_COST = 0.15; // ₹ WhatsApp charges us per utility message
@@ -47,6 +49,8 @@ export interface PlanFields {
   planPeriodMonths?: number;
   planStartedAt?: Date | string | null;
   createdAt?: Date | string | null;
+  /** Set when a test reset restarts the free trial; otherwise the trial runs from signup. */
+  trialStartedAt?: Date | string | null;
   quotaMonth?: string | null;
   quotaUsed?: number;
   /** Extra messages bought for topupMonth (YYYY-MM, IST). */
@@ -100,7 +104,11 @@ function priced(price: number, quota: number, cost: number, months: number) {
 /** What the distributor is allowed to do right now. */
 export function planSummary(d: PlanFields, now = new Date()) {
   const signup = d.createdAt ? new Date(d.createdAt) : now;
-  const created = signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup;
+  const created = d.trialStartedAt
+    ? new Date(d.trialStartedAt)
+    : signup < PLAN_LAUNCH
+      ? PLAN_LAUNCH
+      : signup;
   const trialEndsAt = new Date(created.getTime() + TRIAL_DAYS * 86_400_000);
   const tier = isFixedTier(d.planTier) ? PLAN_TIERS[d.planTier] : null;
   const hasPlan = !!tier || isPlanCustomers(d.planCustomers);
@@ -127,7 +135,7 @@ export function planSummary(d: PlanFields, now = new Date()) {
   return {
     status,
     tier: tier ? (d.planTier as FixedTier) : hasPlan ? ('custom' as const) : null,
-    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : null,
+    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : all ? TRIAL_CUSTOMERS : null,
     // No per-kind locks: any message kind can be sent while the plan or trial is on.
     features: { monthly: !lapsed, biweekly: !lapsed, weekly: !lapsed, daily: !lapsed, qr: !lapsed },
     // Plan messages plus extra messages bought this month.
