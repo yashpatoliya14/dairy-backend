@@ -1,4 +1,4 @@
-﻿import { Body, Get, Patch, Req, UseGuards, Controller } from '@nestjs/common';
+﻿import { Body, Delete, Get, Patch, Put, Req, UseGuards, Controller } from '@nestjs/common';
 import { IsBoolean, IsNumber, IsOptional, Min } from 'class-validator';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
@@ -31,6 +31,22 @@ export class SettingsController {
   @Get()
   get(@Req() request: AuthenticatedRequest) {
     return this.settingsService.get(request.user.sub);
+  }
+
+  /** The account's payment QR printed on PDF bills: { image: base64 | null }. */
+  @Get('payment-qr')
+  getPaymentQr(@Req() request: AuthenticatedRequest) {
+    return this.settingsService.getPaymentQr(request.user.sub);
+  }
+
+  @Put('payment-qr')
+  setPaymentQr(@Req() request: AuthenticatedRequest, @Body() body: { image?: unknown }) {
+    return this.settingsService.setPaymentQr(request.user.sub, body?.image);
+  }
+
+  @Delete('payment-qr')
+  removePaymentQr(@Req() request: AuthenticatedRequest) {
+    return this.settingsService.setPaymentQr(request.user.sub, null);
   }
 
   @Patch()
