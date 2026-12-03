@@ -33,22 +33,25 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.26',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.27',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 88,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 89,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.26',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.27',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.26 Update Available! 🚀',
+        'DairyDesk v1.1.27 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Free trial: the Starter plan free for 30 days (100 customers, 100 messages)\n' +
+        '• Plans show the full price: monthly, or yearly with 10% off\n' +
+          '• Simpler payment bar: just Pay now\n' +
+          '• New look for your plan in Settings\n' +
+          '• Free trial: the Starter plan free for 30 days (100 customers, 100 messages)\n' +
           '• Smoother Choose a plan screen with animated prices and cards\n' +
           '• New plans: Starter ₹99 (100 customers, 100 messages), Standard ₹199 (200, 200), Custom ₹1 per customer\n' +
           '• Send any message (daily, weekly, bi-weekly, monthly) on every plan\n' +
@@ -87,10 +90,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.26_Update.apk',
+          '• Release APK: DairyDesk_v1.1.27_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.26_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.27_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
