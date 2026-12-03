@@ -33,22 +33,24 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.22',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.23',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 84,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 85,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.22',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.23',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.22 Update Available! 🚀',
+        'DairyDesk v1.1.23 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
+        '• Upgrading your plan (or going monthly to yearly) takes off the unused part of your current plan\n' +
+          '• Messages tab opens instantly with your last list\n' +
+          '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
           '• Clear "please wait" screen while your payment is confirmed\n' +
           '• New animated "Plan activated" screen after payment\n' +
           '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
@@ -85,10 +87,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.22_Update.apk',
+          '• Release APK: DairyDesk_v1.1.23_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.22_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.23_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };

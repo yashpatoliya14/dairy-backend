@@ -17,8 +17,8 @@ import {
   applySelection,
   hmacValid,
   parseSelection,
-  quoteSelection,
   selectionCustomers,
+  upgradeQuote,
   signatureValid,
 } from './plan-selection.js';
 
@@ -34,16 +34,20 @@ export class PaymentsService {
     private readonly config: ConfigService,
   ) {}
 
-  quote(body: unknown) {
+  /** Price for this user: an active plan's unused value is credited, and downgrades are blocked. */
+  async quote(userId: string, body: unknown) {
     const s = this.selection(body);
-    return { selection: s, ...quoteSelection(s) };
+    const d = await this.distributorFor(userId);
+    return { selection: s, ...upgradeQuote(d, s) };
   }
 
   async createOrder(userId: string, body: unknown) {
     const s = this.selection(body);
     const { keyId, keySecret } = this.keys();
     const d = await this.distributorFor(userId);
-    const amount = Math.round(quoteSelection(s).periodPrice * 100); // paise
+    const q = upgradeQuote(d, s);
+    if (q.blocked) throw new BadRequestException(q.blocked);
+    const amount = Math.round(q.payNow * 100); // paise, after the current plan's credit
     if (!Number.isInteger(amount) || amount < 100) throw new BadRequestException('Amount must be at least ₹1');
     const [{ n }] = await this.conn().execute('SELECT count(*)::int AS n FROM customers WHERE did = ? AND is_active', [d.did]);
     if (n > selectionCustomers(s))
@@ -56,7 +60,7 @@ export class PaymentsService {
       amount,
       currency: 'INR',
       receipt,
-      notes: { did: d.did, tier: s.tier, periodMonths: String(s.periodMonths) },
+      notes: { did: d.did, tier: s.tier, periodMonths: String(s.periodMonths), credit: String(q.credit) },
     });
     await this.conn().execute(
       'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',

@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { planBlockReason, planSummary, type PlanFields } from '../distributors/plan.js';
-import { applySelection, hmacValid, parseSelection, quoteSelection, signatureValid } from './plan-selection.js';
+import { applySelection, downgradeReason, hmacValid, parseSelection, quoteSelection, signatureValid, upgradeQuote } from './plan-selection.js';
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
@@ -88,6 +88,56 @@ describe('plan period', () => {
     const late = new Date('2027-06-01T00:00:00Z');
     applySelection(d, sel({ tier: 'starter' }), late);
     expect(new Date(d.planStartedAt!).getTime()).toBe(late.getTime());
+  });
+});
+
+describe('upgrades', () => {
+  const day = 86_400_000;
+
+  it('hides lower tiers, monthly-while-yearly and smaller Custom plans', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now);
+    expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toMatch(/higher plan/);
+    expect(downgradeReason(d, sel({ tier: 'standard', periodMonths: 12 }), now)).toBeNull();
+    expect(downgradeReason(d, sel({ tier: 'custom', customers: 400 }), now)).toBeNull();
+    applySelection(d, sel({ tier: 'standard', periodMonths: 12 }), now);
+    expect(downgradeReason(d, sel({ tier: 'standard' }), now)).toMatch(/yearly plan/);
+    applySelection(d, sel({ tier: 'custom', customers: 500, periodMonths: 12 }), now);
+    expect(downgradeReason(d, sel({ tier: 'custom', customers: 400, periodMonths: 12 }), now)).toMatch(/at least 500/);
+  });
+
+  it('monthly to yearly: charges the yearly price minus the unused part of the month', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now); // ₹299, 2027-03-01 -> 2027-04-01 (31 days)
+    const later = new Date(now.getTime() + 10 * day); // 21 of 31 days left
+    const q = upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), later);
+    expect(q.credit).toBe(202); // ₹299 × 21/31 = ₹202.6, rounded down
+    expect(q.payNow).toBe(3050 - 202);
+    expect(q.blocked).toBeNull();
+  });
+
+  it('switching tier: the current plan’s unused value is credited', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'starter' }), now); // ₹149
+    const q = upgradeQuote(d, sel({ tier: 'standard' }), now); // nothing used yet
+    expect(q.credit).toBe(149);
+    expect(q.payNow).toBe(150);
+  });
+
+  it('no credit on a trial or expired plan, and downgrades are blocked', () => {
+    const fresh: PlanFields = { createdAt: now };
+    expect(upgradeQuote(fresh, sel({ tier: 'standard' }), now)).toMatchObject({ credit: 0, payNow: 299, blocked: null });
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now);
+    expect(upgradeQuote(d, sel({ tier: 'starter' }), now).blocked).toMatch(/higher plan/);
+    const lapsed = new Date('2027-06-01T00:00:00Z');
+    expect(upgradeQuote(d, sel({ tier: 'starter' }), lapsed)).toMatchObject({ credit: 0, blocked: null });
+  });
+
+  it('blocks a switch the current credit already covers', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard', weekly: true }), now); // ₹399
+    expect(upgradeQuote(d, sel({ tier: 'standard' }), now).blocked).toMatch(/already covers/);
   });
 });
 

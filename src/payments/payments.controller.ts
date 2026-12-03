@@ -15,8 +15,8 @@ export class PaymentsController {
   /** Price for a plan selection, so the app shows exactly what will be charged. */
   @Post('plan-quote')
   @HttpCode(200)
-  quote(@Body() body: unknown) {
-    return this.payments.quote(body);
+  quote(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    return this.payments.quote(req.user.sub, body);
   }
 
   @Post('create-order')

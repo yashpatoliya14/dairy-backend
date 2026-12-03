@@ -11,6 +11,7 @@ import {
   isFixedTier,
   isPlanCustomers,
   planPrice,
+  planSummary,
   tierPrice,
 } from '../distributors/plan.js';
 
@@ -53,6 +54,52 @@ export function quoteSelection(s: PlanSelection) {
   return isFixedTier(s.tier)
     ? tierPrice(s.tier, s.weekly, s.periodMonths)
     : planPrice(s.customers!, { planWeekly: s.weekly, planBiweekly: s.biweekly, planDaily: s.daily, planQr: s.qr }, s.periodMonths);
+}
+
+const TIER_RANK: Record<PlanTier, number> = { starter: 1, standard: 2, custom: 3 };
+
+/**
+ * Why a distributor on an active paid plan cannot buy `s`, or null. Plans only go up:
+ * no lower tier, no monthly while on yearly, and Custom never below the current customers.
+ */
+export function downgradeReason(d: PlanFields, s: PlanSelection, now = new Date()): string | null {
+  const cur = planSummary(d, now);
+  if (cur.status !== 'active' || !cur.tier) return null;
+  if (TIER_RANK[s.tier] < TIER_RANK[cur.tier])
+    return 'You are on a higher plan. You can switch to a lower plan after it ends.';
+  if (s.periodMonths < cur.periodMonths)
+    return 'You are on a yearly plan. You can choose another yearly plan, or monthly after it ends.';
+  if (s.tier === 'custom' && cur.tier === 'custom' && selectionCustomers(s) < (cur.customers ?? 0))
+    return `Choose at least ${cur.customers} customers, the size of your current plan.`;
+  return null;
+}
+
+/**
+ * Unused value (whole ₹, rounded down) of the active paid plan: its period price times the
+ * share of the period still left. Deducted from the price of an upgrade.
+ */
+export function upgradeCredit(d: PlanFields, now = new Date()): number {
+  const cur = planSummary(d, now);
+  if (cur.status !== 'active' || !cur.renewsAt || !d.planStartedAt || cur.periodPrice <= 0) return 0;
+  const start = new Date(d.planStartedAt).getTime();
+  const end = new Date(cur.renewsAt).getTime();
+  const left = end - now.getTime();
+  if (left <= 0 || end <= start) return 0;
+  return Math.floor(cur.periodPrice * Math.min(1, left / (end - start)));
+}
+
+/** What `s` costs this distributor now: the price, the credit for the current plan, and what to pay. */
+export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) {
+  const q = quoteSelection(s);
+  const blocked = downgradeReason(d, s, now);
+  const credit = blocked ? 0 : Math.min(upgradeCredit(d, now), q.periodPrice);
+  const payNow = Math.round((q.periodPrice - credit) * 100) / 100;
+  return {
+    ...q,
+    credit,
+    payNow,
+    blocked: blocked ?? (payNow < 1 ? 'Your current plan already covers this. Choose a bigger plan.' : null),
+  };
 }
 
 /**
