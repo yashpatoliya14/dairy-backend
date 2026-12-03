@@ -31,9 +31,9 @@ describe('plan selection', () => {
     expect(quoteSelection(sel({ tier: 'standard', periodMonths: 12 })).periodPrice).toBe(2149);
   });
 
-  it('prices Custom at ₹1 and 1 message per customer', () => {
-    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 400, quota: 400 });
-    expect(quoteSelection(sel({ tier: 'custom', customers: 300, periodMonths: 12 })).periodPrice).toBe(3240);
+  it('prices Custom at ₹1 a customer less ₹1, with 1 message per customer', () => {
+    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 399, quota: 400 });
+    expect(quoteSelection(sel({ tier: 'custom', customers: 300, periodMonths: 12 })).periodPrice).toBe(3229);
   });
 
   it('rejects bad selections', () => {

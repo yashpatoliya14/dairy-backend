@@ -10,16 +10,17 @@ describe('plan', () => {
     expect(tierPrice('standard', 1)).toMatchObject({ price: 199, quota: 200, whatsappCost: 30, periodPrice: 199 });
   });
 
-  it('Custom is ₹1 and 1 message per customer', () => {
-    expect(planPrice(300)).toMatchObject({ price: 300, quota: 300, periodPrice: 300 });
-    expect(planPrice(500)).toMatchObject({ price: 500, quota: 500 });
+  it('Custom is ₹1 a customer less ₹1 (300 -> ₹299), with 1 message per customer', () => {
+    expect(planPrice(300)).toMatchObject({ price: 299, quota: 300, periodPrice: 299 });
+    expect(planPrice(400)).toMatchObject({ price: 399, quota: 400 });
+    expect(planPrice(500)).toMatchObject({ price: 499, quota: 500 });
   });
 
   it('yearly takes 10% off and keeps a monthly quota', () => {
     expect(tierPrice('starter', 12)).toMatchObject({ periodPrice: 1069, quota: 100 }); // 1188 - 10%
     expect(tierPrice('standard', 12).periodPrice).toBe(2149); // 2388 - 10%
     const year = planPrice(300, 12);
-    expect(year).toMatchObject({ periodPrice: 3240, quota: 300, periodSavings: 360 });
+    expect(year).toMatchObject({ periodPrice: 3229, quota: 300, periodSavings: 359 }); // 299 x 12 - 10%
   });
 
   it('extra messages cost ₹0.25 each', () => {

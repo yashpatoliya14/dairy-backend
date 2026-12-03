@@ -21,10 +21,11 @@ export const PLAN_TIERS = {
   starter: { customers: 100, price: 99 },
   standard: { customers: 200, price: 199 },
 } as const;
-// Custom: 300, 400, 500... customers at ₹1 per customer per month.
+// Custom: 300, 400, 500... customers at ₹1 per customer per month, less ₹1 (300 -> ₹299).
 export const CUSTOM_MIN_CUSTOMERS = 300;
 export const CUSTOM_STEP = 100;
 export const CUSTOM_PRICE_PER_CUSTOMER = 1;
+export const CUSTOM_DISCOUNT = 1; // ₹ off the monthly total, so prices end in 99
 
 // Billing period in months -> discount on the monthly price. Quota is always per month.
 export const PLAN_PERIODS: Record<number, { label: string; discount: number }> = {
@@ -68,9 +69,10 @@ export function quotaMonthOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
 }
 
-/** Price, quota, WhatsApp cost and margin for a Custom plan of [customers] (₹1 and 1 message each). */
+/** Price, quota, WhatsApp cost and margin for a Custom plan: ₹1 a customer less ₹1, 1 message each. */
 export function planPrice(customers: number, months = 1) {
-  return priced(customers * CUSTOM_PRICE_PER_CUSTOMER, customers, customers * MSG_COST, months);
+  const price = Math.max(1, customers * CUSTOM_PRICE_PER_CUSTOMER - CUSTOM_DISCOUNT);
+  return priced(price, customers, customers * MSG_COST, months);
 }
 
 /** Price of a fixed plan (Starter / Standard). */
