@@ -25,6 +25,13 @@ export class PaymentsController {
     return this.payments.createOrder(req.user.sub, body);
   }
 
+  /** Razorpay order for extra WhatsApp messages this month; verified like a plan payment. */
+  @Post('create-topup-order')
+  @HttpCode(200)
+  createTopupOrder(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
+    return this.payments.createTopupOrder(req.user.sub, body);
+  }
+
   @Post('verify-payment')
   @HttpCode(200)
   verifyPayment(@Req() req: AuthenticatedRequest, @Body() body: unknown) {

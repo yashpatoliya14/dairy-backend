@@ -1,7 +1,18 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { planBlockReason, planSummary, type PlanFields } from '../distributors/plan.js';
-import { applySelection, downgradeReason, hmacValid, parseSelection, quoteSelection, signatureValid, upgradeQuote } from './plan-selection.js';
+import {
+  applySelection,
+  applyTopup,
+  downgradeReason,
+  hmacValid,
+  parseSelection,
+  parseTopup,
+  quoteSelection,
+  quoteTopup,
+  signatureValid,
+  upgradeQuote,
+} from './plan-selection.js';
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
@@ -12,49 +23,53 @@ const sel = (b: object) => {
 };
 
 describe('plan selection', () => {
-  it('prices Starter: ₹149/month, yearly ₹135/month, no WhatsApp quota', () => {
-    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({ price: 149, quota: 0, periodPrice: 149 });
-    expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 }))).toMatchObject({ price: 135, periodPrice: 1620 });
-    expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 })).periodPrice).toBe(1620);
-    expect(sel({ tier: 'starter', weekly: true }).weekly).toBe(false);
+  it('prices Starter ₹99 and Standard ₹199, yearly 10% off', () => {
+    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({ price: 99, quota: 100, periodPrice: 99 });
+    expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 })).periodPrice).toBe(1069);
+    expect(quoteSelection(sel({ tier: 'standard' }))).toMatchObject({ price: 199, quota: 200 });
+    expect(quoteSelection(sel({ tier: 'standard', periodMonths: 12 })).periodPrice).toBe(2149);
   });
 
-  it('prices Standard: ₹299, ₹399 with weekly bills, yearly 15% off', () => {
-    expect(quoteSelection(sel({ tier: 'standard' }))).toMatchObject({ price: 299, quota: 300 });
-    expect(quoteSelection(sel({ tier: 'standard', weekly: true }))).toMatchObject({ price: 399, quota: 1200 });
-    expect(quoteSelection(sel({ tier: 'standard', periodMonths: 12 })).periodPrice).toBe(3050);
-    expect(quoteSelection(sel({ tier: 'standard', weekly: true, periodMonths: 12 })).periodPrice).toBe(4070);
-  });
-
-  it('prices Custom with the admin per-100 rates', () => {
-    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 396, quota: 400 });
+  it('prices Custom at ₹1 and 1 message per customer', () => {
+    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 400, quota: 400 });
+    expect(quoteSelection(sel({ tier: 'custom', customers: 300, periodMonths: 12 })).periodPrice).toBe(3240);
   });
 
   it('rejects bad selections', () => {
     expect(parseSelection({ tier: 'gold' })).toBeTypeOf('string');
     expect(parseSelection({ tier: 'starter', periodMonths: 3 })).toBeTypeOf('string');
     expect(parseSelection({ tier: 'custom' })).toBeTypeOf('string');
-    expect(parseSelection({ tier: 'custom', customers: 12.5 })).toBeTypeOf('string');
-    // Custom is for more than Standard's 300 customers.
-    expect(parseSelection({ tier: 'custom', customers: 300 })).toMatch(/start at 301/);
-    expect(parseSelection({ tier: 'custom', customers: 301 })).toMatchObject({ customers: 301 });
+    // Custom is 300, 400, 500... customers.
+    expect(parseSelection({ tier: 'custom', customers: 200 })).toMatch(/300, 400, 500/);
+    expect(parseSelection({ tier: 'custom', customers: 350 })).toMatch(/steps of 100/);
+    expect(parseSelection({ tier: 'custom', customers: 300 })).toMatchObject({ customers: 300 });
   });
 
-  it('applies a paid Starter plan: active, 150 customers, WhatsApp sends blocked', () => {
+  it('extra messages: at least 100, whole numbers, ₹0.25 each', () => {
+    expect(parseTopup({ messages: 50 })).toBeTypeOf('string');
+    expect(parseTopup({ messages: 100.5 })).toBeTypeOf('string');
+    expect(parseTopup({ messages: 500 })).toBe(500);
+    expect(quoteTopup(500)).toEqual({ messages: 500, price: 125 });
+  });
+
+  it('applies a paid Starter plan: active, 100 customers, 100 messages of any kind', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'starter', periodMonths: 12 }), now);
     const p = planSummary(d, now);
-    expect(p).toMatchObject({ status: 'active', tier: 'starter', customers: 150, quota: 0, periodMonths: 12 });
-    expect(p.features.monthly).toBe(false);
-    expect(planBlockReason(p, 'bill', 1)).toMatch(/not in your plan/);
+    expect(p).toMatchObject({ status: 'active', tier: 'starter', customers: 100, quota: 100, periodMonths: 12 });
+    expect(planBlockReason(p, 'daily', 1)).toBeNull();
   });
 
-  it('applies Standard weekly: monthly + weekly bills', () => {
+  it('a top-up adds to this month and starts again next month', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'standard', weekly: true }), now);
-    const p = planSummary(d, now);
-    expect(p.features).toMatchObject({ monthly: true, weekly: true, daily: false });
-    expect(planBlockReason(p, 'bill', 1)).toBeNull();
+    applySelection(d, sel({ tier: 'standard' }), now);
+    applyTopup(d, 300, now);
+    applyTopup(d, 200, now);
+    expect(planSummary(d, now).quota).toBe(700);
+    applyTopup(d, 100, new Date('2027-03-20T10:00:00Z'));
+    expect(planSummary(d, new Date('2027-03-20T10:00:00Z')).quota).toBe(800);
+    applyTopup(d, 100, new Date('2027-04-02T10:00:00Z'));
+    expect(d.topupMessages).toBe(100);
   });
 });
 
@@ -108,25 +123,25 @@ describe('upgrades', () => {
 
   it('monthly to yearly: charges the yearly price minus the unused part of the month', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'standard' }), now); // ₹299, 2027-03-01 -> 2027-04-01 (31 days)
+    applySelection(d, sel({ tier: 'standard' }), now); // ₹199, 2027-03-01 -> 2027-04-01 (31 days)
     const later = new Date(now.getTime() + 10 * day); // 21 of 31 days left
     const q = upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), later);
-    expect(q.credit).toBe(202); // ₹299 × 21/31 = ₹202.6, rounded down
-    expect(q.payNow).toBe(3050 - 202);
+    expect(q.credit).toBe(134); // ₹199 × 21/31 = ₹134.8, rounded down
+    expect(q.payNow).toBe(2149 - 134);
     expect(q.blocked).toBeNull();
   });
 
   it('switching tier: the current plan’s unused value is credited', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'starter' }), now); // ₹149
+    applySelection(d, sel({ tier: 'starter' }), now); // ₹99
     const q = upgradeQuote(d, sel({ tier: 'standard' }), now); // nothing used yet
-    expect(q.credit).toBe(149);
-    expect(q.payNow).toBe(150);
+    expect(q.credit).toBe(99);
+    expect(q.payNow).toBe(100);
   });
 
   it('no credit on a trial or expired plan, and downgrades are blocked', () => {
     const fresh: PlanFields = { createdAt: now };
-    expect(upgradeQuote(fresh, sel({ tier: 'standard' }), now)).toMatchObject({ credit: 0, payNow: 299, blocked: null });
+    expect(upgradeQuote(fresh, sel({ tier: 'standard' }), now)).toMatchObject({ credit: 0, payNow: 199, blocked: null });
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now);
     expect(upgradeQuote(d, sel({ tier: 'starter' }), now).blocked).toMatch(/higher plan/);
@@ -136,8 +151,8 @@ describe('upgrades', () => {
 
   it('blocks a switch the current credit already covers', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'standard', weekly: true }), now); // ₹399
-    expect(upgradeQuote(d, sel({ tier: 'standard' }), now).blocked).toMatch(/already covers/);
+    applySelection(d, sel({ tier: 'standard', periodMonths: 12 }), now); // just paid ₹2149
+    expect(upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now).blocked).toMatch(/already covers/);
   });
 });
 

@@ -2,58 +2,53 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   CUSTOM_MIN_CUSTOMERS,
+  CUSTOM_STEP,
   PLAN_MAX_CUSTOMERS,
   PLAN_PERIODS,
   PLAN_TIERS,
   type PlanFields,
   type PlanTier,
   TIER_PERIODS,
+  TOPUP_MAX,
+  TOPUP_MIN,
   isFixedTier,
-  isPlanCustomers,
   planPrice,
   planSummary,
   tierPrice,
+  topupPrice,
 } from '../distributors/plan.js';
 
 export interface PlanSelection {
   tier: PlanTier;
   periodMonths: number;
-  customers: number | null; // custom only
-  weekly: boolean;
-  biweekly: boolean;
-  daily: boolean;
-  qr: boolean;
+  customers: number | null; // custom only: 300, 400, 500...
 }
 
 /** Returns the selection, or a user-facing error message. */
 export function parseSelection(b: any): PlanSelection | string {
   const tier = b?.tier;
   const periodMonths = Number(b?.periodMonths ?? 1);
-  if (isFixedTier(tier)) {
-    if (!TIER_PERIODS.includes(periodMonths)) return 'periodMonths must be 1 or 12';
-    const weekly = b?.weekly === true && PLAN_TIERS[tier].bills;
-    return { tier, periodMonths, customers: null, weekly, biweekly: false, daily: false, qr: false };
-  }
-  if (tier !== 'custom') return 'tier must be starter, standard or custom';
-  if (!PLAN_PERIODS[periodMonths]) return `periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`;
-  if (!isPlanCustomers(b?.customers)) return `customers must be a whole number from 1 to ${PLAN_MAX_CUSTOMERS}`;
-  if (b.customers < CUSTOM_MIN_CUSTOMERS)
-    return `Custom plans start at ${CUSTOM_MIN_CUSTOMERS} customers. For up to 300 customers choose Standard.`;
-  return {
-    tier,
-    periodMonths,
-    customers: b.customers,
-    weekly: b?.weekly === true,
-    biweekly: b?.biweekly === true,
-    daily: b?.daily === true,
-    qr: b?.qr === true,
-  };
+  if (tier !== 'custom' && !isFixedTier(tier)) return 'tier must be starter, standard or custom';
+  if (!TIER_PERIODS.includes(periodMonths) || !PLAN_PERIODS[periodMonths]) return 'periodMonths must be 1 or 12';
+  if (isFixedTier(tier)) return { tier, periodMonths, customers: null };
+  const n = b?.customers;
+  if (!Number.isInteger(n) || n < CUSTOM_MIN_CUSTOMERS || n > PLAN_MAX_CUSTOMERS || n % CUSTOM_STEP !== 0)
+    return `Custom plans are for ${CUSTOM_MIN_CUSTOMERS}, ${CUSTOM_MIN_CUSTOMERS + CUSTOM_STEP}, ${CUSTOM_MIN_CUSTOMERS + 2 * CUSTOM_STEP}... customers (steps of ${CUSTOM_STEP}).`;
+  return { tier, periodMonths, customers: n };
 }
 
+/** Extra messages for this month: a whole number of messages, at least TOPUP_MIN. */
+export function parseTopup(b: any): number | string {
+  const n = b?.messages;
+  if (!Number.isInteger(n) || n < TOPUP_MIN || n > TOPUP_MAX)
+    return `messages must be a whole number from ${TOPUP_MIN} to ${TOPUP_MAX}`;
+  return n;
+}
+
+export const quoteTopup = (messages: number) => ({ messages, price: topupPrice(messages) });
+
 export function quoteSelection(s: PlanSelection) {
-  return isFixedTier(s.tier)
-    ? tierPrice(s.tier, s.weekly, s.periodMonths)
-    : planPrice(s.customers!, { planWeekly: s.weekly, planBiweekly: s.biweekly, planDaily: s.daily, planQr: s.qr }, s.periodMonths);
+  return isFixedTier(s.tier) ? tierPrice(s.tier, s.periodMonths) : planPrice(s.customers!, s.periodMonths);
 }
 
 const TIER_RANK: Record<PlanTier, number> = { starter: 1, standard: 2, custom: 3 };
@@ -102,6 +97,13 @@ export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) 
   };
 }
 
+/** Adds bought messages to this month's top-up (a new month starts from zero). */
+export function applyTopup(d: PlanFields, messages: number, now = new Date()) {
+  const month = planSummary(d, now).month;
+  d.topupMessages = (d.topupMonth === month ? (d.topupMessages ?? 0) : 0) + messages;
+  d.topupMonth = month;
+}
+
 /**
  * Turn on a paid selection. The new period always starts on the payment day, so the renewal
  * date is simply purchase date + 1 month (or + 1 year). Unused days of an older plan are not
@@ -111,10 +113,11 @@ export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()
   const start = now;
   d.planTier = s.tier;
   d.planCustomers = selectionCustomers(s);
-  d.planWeekly = s.weekly;
-  d.planBiweekly = s.biweekly;
-  d.planDaily = s.daily;
-  d.planQr = s.qr;
+  // Old per-kind add-ons: every plan now sends any kind, so they are cleared.
+  d.planWeekly = false;
+  d.planBiweekly = false;
+  d.planDaily = false;
+  d.planQr = false;
   d.planPeriodMonths = s.periodMonths;
   d.planStartedAt = start;
 }

@@ -35,11 +35,20 @@ describe('PaymentsService', () => {
     return { raw: Buffer.from(raw), sig: sign(raw, 'wh'), body };
   };
 
+  it('a paid top-up adds its messages to this month, not a plan', async () => {
+    em.execute = vi.fn().mockResolvedValueOnce([{ did: 'd1', selection: { topup: 500 } }]).mockResolvedValue([]);
+    const { raw, sig, body } = webhook();
+    await service.handleWebhook(raw, sig, body);
+    expect(d.topupMessages).toBe(500);
+    expect(d.topupMonth).toMatch(/^\d{4}-\d{2}$/);
+    expect(d.planTier).toBeUndefined();
+  });
+
   it('webhook order.paid applies the plan exactly once', async () => {
     const { raw, sig, body } = webhook();
     await service.handleWebhook(raw, sig, body);
     await service.handleWebhook(raw, sig, body); // Razorpay retry: no second apply
-    expect(d).toMatchObject({ planTier: 'standard', planCustomers: 300 });
+    expect(d).toMatchObject({ planTier: 'standard', planCustomers: 200 });
     expect(em.flush).toHaveBeenCalledTimes(1);
   });
 

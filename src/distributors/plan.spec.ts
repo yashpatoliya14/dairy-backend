@@ -1,36 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { istDayOf, planBlockReason, planPrice, planSummary, quotaMonthOf } from './plan.js';
+import { istDayOf, planBlockReason, planPrice, planSummary, quotaMonthOf, tierPrice, topupPrice } from './plan.js';
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
 
 describe('plan', () => {
-  it('monthly-only 100 customers = 100 messages, ₹99', () => {
-    expect(planPrice(100, {})).toMatchObject({
-      price: 99, quota: 100, whatsappCost: 15, margin: 84, marginPercent: 85, periodPrice: 99,
-    });
+  it('Starter ₹99 / 100 customers / 100 messages; Standard ₹199 / 200 / 200', () => {
+    expect(tierPrice('starter', 1)).toMatchObject({ price: 99, quota: 100, whatsappCost: 15, periodPrice: 99 });
+    expect(tierPrice('standard', 1)).toMatchObject({ price: 199, quota: 200, whatsappCost: 30, periodPrice: 199 });
   });
 
-  it('adds add-ons per 100 customers and charges QR difference', () => {
-    const p = planPrice(200, { planWeekly: true, planDaily: true, planQr: true });
-    expect(p.price).toBe((99 + 99 + 899 + 100) * 2);
-    expect(p.quota).toBe((100 + 300 + 3000) * 2);
-    expect(p.whatsappCost).toBe(6800 * 0.15 + 200 * 0.6);
+  it('Custom is ₹1 and 1 message per customer', () => {
+    expect(planPrice(300)).toMatchObject({ price: 300, quota: 300, periodPrice: 300 });
+    expect(planPrice(500)).toMatchObject({ price: 500, quota: 500 });
   });
 
-  it('longer periods discount the bill but keep a monthly quota', () => {
-    expect(planPrice(100, {}, 3).periodPrice).toBe(282); // 297 - 5%
-    expect(planPrice(100, {}, 6).periodPrice).toBe(535); // 594 - 10%
-    const year = planPrice(100, {}, 12);
-    expect(year.periodPrice).toBe(990); // 2 months free
-    expect(year.quota).toBe(100);
-    expect(year.periodMargin).toBe(990 - 15 * 12);
+  it('yearly takes 10% off and keeps a monthly quota', () => {
+    expect(tierPrice('starter', 12)).toMatchObject({ periodPrice: 1069, quota: 100 }); // 1188 - 10%
+    expect(tierPrice('standard', 12).periodPrice).toBe(2149); // 2388 - 10%
+    const year = planPrice(300, 12);
+    expect(year).toMatchObject({ periodPrice: 3240, quota: 300, periodSavings: 360 });
+  });
+
+  it('extra messages cost ₹0.25 each', () => {
+    expect(topupPrice(100)).toBe(25);
+    expect(topupPrice(1000)).toBe(250);
   });
 
   it('renewal date follows the period', () => {
-    const p = planSummary({ createdAt: old, planCustomers: 100, planPeriodMonths: 6, planStartedAt: '2027-01-15T00:00:00Z' }, now);
-    expect(p.renewsAt?.slice(0, 7)).toBe('2027-07');
-    expect(p.periodLabel).toBe('6 months');
+    const p = planSummary({ createdAt: old, planTier: 'starter', planPeriodMonths: 12, planStartedAt: '2027-01-15T00:00:00Z' }, now);
+    expect(p.renewsAt?.slice(0, 7)).toBe('2028-01');
+    expect(p.periodLabel).toBe('Yearly');
   });
 
   it('trial gives everything with 300 messages for 30 days, then expires', () => {
@@ -44,20 +44,18 @@ describe('plan', () => {
     expect(planBlockReason(expired, 'bill', 1)).toMatch(/trial has ended/);
   });
 
-  it('blocks daily on a monthly plan and enforces quota', () => {
+  it('any message kind is allowed; only the monthly quota limits sending', () => {
     const month = quotaMonthOf(now);
-    const plan = planSummary({ createdAt: old, planCustomers: 100, quotaMonth: month, quotaUsed: 99 }, now);
-    expect(planBlockReason(plan, 'daily', 1)).toMatch(/not in your plan/);
-    expect(planBlockReason(plan, 'bill', 1)).toBeNull();
-    expect(planBlockReason(plan, 'bill', 2)).toMatch(/99\/100/);
+    const plan = planSummary({ createdAt: old, planTier: 'starter', quotaMonth: month, quotaUsed: 99 }, now);
+    expect(plan.features).toEqual({ monthly: true, biweekly: true, weekly: true, daily: true, qr: true });
+    for (const kind of ['daily', 'weekly', 'biweekly', 'bill'] as const) expect(planBlockReason(plan, kind, 1)).toBeNull();
+    expect(planBlockReason(plan, 'daily', 2)).toMatch(/99\/100/);
   });
 
-  it('weekly and bi-weekly bills need their add-on', () => {
-    const plan = planSummary({ createdAt: old, planCustomers: 100, planWeekly: true }, now);
-    expect(planBlockReason(plan, 'weekly', 1)).toBeNull();
-    expect(planBlockReason(plan, 'biweekly', 1)).toMatch(/Bi-weekly WhatsApp bills are not in your plan/);
-    const standard = planSummary({ createdAt: old, planTier: 'standard' }, now);
-    expect(planBlockReason(standard, 'weekly', 1)).toMatch(/Weekly WhatsApp bills/);
+  it('extra messages add to this month only', () => {
+    const month = quotaMonthOf(now);
+    expect(planSummary({ createdAt: old, planTier: 'standard', topupMonth: month, topupMessages: 500 }, now).quota).toBe(700);
+    expect(planSummary({ createdAt: old, planTier: 'standard', topupMonth: '2027-02', topupMessages: 500 }, now).quota).toBe(200);
   });
 
   it('accounts older than launch get 30 days from launch', () => {
@@ -66,18 +64,9 @@ describe('plan', () => {
   });
 
   it('resets usage in a new month and ignores invalid customer counts', () => {
-    expect(planSummary({ createdAt: old, planCustomers: 100, quotaMonth: '2027-02', quotaUsed: 100 }, now).used).toBe(0);
+    expect(planSummary({ createdAt: old, planCustomers: 300, quotaMonth: '2027-02', quotaUsed: 100 }, now).used).toBe(0);
     expect(planSummary({ createdAt: old, planCustomers: 0 }, now).status).toBe('expired');
     expect(planSummary({ createdAt: old, planCustomers: 12.5 }, now).status).toBe('expired');
-  });
-
-  it('prices any customer count pro-rata and rounds quota up', () => {
-    const p = planPrice(150, { planWeekly: true });
-    expect(p.price).toBe(297); // (99 + 99) * 1.5
-    expect(p.quota).toBe(600);
-    expect(planPrice(37, {}).quota).toBe(37);
-    expect(planPrice(33, { planBiweekly: true }).quota).toBe(66);
-    expect(planSummary({ createdAt: old, planCustomers: 150 }, now).status).toBe('active');
   });
 });
 

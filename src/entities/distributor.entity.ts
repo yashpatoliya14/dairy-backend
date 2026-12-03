@@ -61,6 +61,13 @@ export class Distributor {
   @Property({ type: 'integer', fieldName: 'quota_used', default: 0 })
   quotaUsed?: number = 0;
 
+  /** Month (YYYY-MM, IST) the extra messages in [topupMessages] are for. */
+  @Property({ type: 'string', fieldName: 'topup_month', nullable: true })
+  topupMonth?: string | null;
+
+  @Property({ type: 'integer', fieldName: 'topup_messages', default: 0 })
+  topupMessages?: number = 0;
+
   /** Day (YYYY-MM-DD, IST) that [sentDayCount] counts bill messages for. */
   @Property({ type: 'string', fieldName: 'sent_day', nullable: true })
   sentDay?: string | null;

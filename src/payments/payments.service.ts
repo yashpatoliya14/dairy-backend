@@ -15,6 +15,9 @@ import { planSummary } from '../distributors/plan.js';
 import {
   type PlanSelection,
   applySelection,
+  applyTopup,
+  parseTopup,
+  quoteTopup,
   hmacValid,
   parseSelection,
   selectionCustomers,
@@ -69,6 +72,30 @@ export class PaymentsService {
     return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName };
   }
 
+  /** Razorpay order for extra messages this month (₹0.25 each), on an active plan or trial. */
+  async createTopupOrder(userId: string, body: unknown) {
+    const messages = parseTopup(body);
+    if (typeof messages === 'string') throw new BadRequestException(messages);
+    const { keyId, keySecret } = this.keys();
+    const d = await this.distributorFor(userId);
+    if (planSummary(d).status === 'expired')
+      throw new BadRequestException('Your plan has ended. Renew it first, then buy extra messages.');
+    const { price } = quoteTopup(messages);
+    const amount = Math.round(price * 100); // paise
+    const receipt = `topup_${Date.now()}`;
+    const order = await this.razorpayOrder(keyId, keySecret, {
+      amount,
+      currency: 'INR',
+      receipt,
+      notes: { did: d.did, topup: String(messages) },
+    });
+    await this.conn().execute(
+      'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',
+      [order.id, d.did, amount, JSON.stringify({ topup: messages })],
+    );
+    return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName, messages };
+  }
+
   async verifyPayment(userId: string, body: any) {
     const orderId = body?.razorpay_order_id;
     const paymentId = body?.razorpay_payment_id;
@@ -115,16 +142,21 @@ export class PaymentsService {
    */
   private async markPaid(orderId: string, paymentId: string, did?: string): Promise<Distributor | null> {
     return this.distributors.getEntityManager().transactional(async (em) => {
-      const rows: { did: string; selection: PlanSelection }[] = await em.execute(
+      const rows: { did: string; selection: PlanSelection & { topup?: number } }[] = await em.execute(
         `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now()
          WHERE order_id = ? AND status = 'created'${did ? ' AND did = ?' : ''} RETURNING did, selection`,
         did ? [paymentId, orderId, did] : [paymentId, orderId],
       );
       if (!rows.length) return null;
       const d = await em.findOneOrFail(Distributor, { did: rows[0].did }, { refresh: true });
-      applySelection(d, rows[0].selection);
+      const sel = rows[0].selection;
+      // Same table and flow for plans and top-ups; a top-up row stores { topup: messages }.
+      if (sel.topup) applyTopup(d, sel.topup);
+      else applySelection(d, sel);
       await em.flush();
-      this.log.log(`Plan paid: did=${d.did} order=${orderId} payment=${paymentId} tier=${rows[0].selection.tier}`);
+      this.log.log(
+        `Plan paid: did=${d.did} order=${orderId} payment=${paymentId} ${sel.topup ? `topup=${sel.topup}` : `tier=${sel.tier}`}`,
+      );
       return d;
     });
   }

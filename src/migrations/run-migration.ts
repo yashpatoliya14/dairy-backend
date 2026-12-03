@@ -88,6 +88,9 @@ export async function runMigration() {
     -- Weekly/monthly/other bill messages sent today (daily messages are counted from daily_message_logs)
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day varchar(10);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day_count integer NOT NULL DEFAULT 0;
+    -- Extra WhatsApp messages bought (top-up) for one quota month
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS topup_month varchar(7);
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS topup_messages integer NOT NULL DEFAULT 0;
     -- Undo plan starts pushed years ahead by the old carry-over bug (cheaper plans multiplied unused days).
     UPDATE public.distributors SET plan_started_at = now() WHERE plan_started_at > now() + interval '24 months';
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;

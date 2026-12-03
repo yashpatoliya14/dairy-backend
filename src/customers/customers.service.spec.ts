@@ -560,18 +560,18 @@ describe('CustomersService - Milk Entries & Card', () => {
 
   it('blocks adding customers past the paid plan limit (single and bulk)', async () => {
     const fakeUser = { uid: 'u1' };
-    // Starter (150 customers) started today, so it is active.
+    // Starter (100 customers) started today, so it is active.
     const fakeDistributor = { did: 'd1', user: fakeUser, planTier: 'starter', planPeriodMonths: 1, planStartedAt: new Date() };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockSettingsService.valuesFor.mockResolvedValue({ defaultLiters: 1, defaultPrice: 60 });
-    mockCustomersRepo.count = vi.fn().mockResolvedValue(150);
+    mockCustomersRepo.count = vi.fn().mockResolvedValue(100);
 
     await expect(
       service.create('u1', { name: 'A', phoneNumber: '9999999999', notificationChannel: 'whatsapp' } as any),
-    ).rejects.toThrow(/allows 150 customers/);
+    ).rejects.toThrow(/allows 100 customers/);
     mockCustomersRepo.count.mockResolvedValue(149);
-    await expect(service.bulkCreate('u1', [{ name: 'A' }, { name: 'B' }] as any)).rejects.toThrow(/allows 150/);
+    await expect(service.bulkCreate('u1', [{ name: 'A' }, { name: 'B' }] as any)).rejects.toThrow(/allows 100/);
     expect(mockEntityManager.persist).not.toHaveBeenCalled();
   });
 });

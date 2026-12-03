@@ -33,29 +33,32 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.23',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.24',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 85,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 86,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.23',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.24',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.23 Update Available! 🚀',
+        'DairyDesk v1.1.24 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Upgrading your plan (or going monthly to yearly) takes off the unused part of your current plan\n' +
+        '• New plans: Starter ₹99 (100 customers, 100 messages), Standard ₹199 (200, 200), Custom ₹1 per customer\n' +
+          '• Send any message (daily, weekly, bi-weekly, monthly) on every plan\n' +
+          '• Buy extra messages at ₹0.25 each when you need more\n' +
+          '• 10% off on yearly plans\n' +
+          '• Upgrading your plan (or going monthly to yearly) takes off the unused part of your current plan\n' +
           '• Messages tab opens instantly with your last list\n' +
           '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
           '• Clear "please wait" screen while your payment is confirmed\n' +
           '• New animated "Plan activated" screen after payment\n' +
           '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
           '• Daily WhatsApp message uses the new template, in your app language\n' +
-          '• Starter plan is now ₹149/month (₹135/month on yearly)\n' +
           '• Other items are named "Other" by default: just enter the price, or tap the name to change it\n' +
           '• Milk + / - buttons now change by 0.50 L\n' +
           '• Fixed: plan renewal date could jump years ahead after switching plans\n' +
@@ -64,15 +67,10 @@ export class AppService {
           '• Home screen message count now includes weekly and monthly bills\n' +
           '• 4 daily reminders by default: morning delivery, afternoon bill check, evening delivery, night messages\n' +
           '• After sending a bill on WhatsApp the screen closes and shows a short confirmation\n' +
-          '• Send a monthly or weekly bill to one customer even without daily messages in your plan\n' +
-          '• Bills not in your plan are clearly shown as locked\n' +
           '• Add customer: type a name to pick from your phone contacts; name and mobile number fill in automatically\n' +
           '• New, cleaner Choose a plan screen\n' +
-          '• Custom plan is for 301 customers or more, with quick picks (400, 500, 750, 1000)\n' +
-          '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills (as your plan allows)\n' +
-          '• Bills not in your plan show an Upgrade option that opens Choose a plan\n' +
+          '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills\n' +
           '• Fixed: Change plan / Choose a plan opened a blank white page\n' +
-          '• New plans: Starter, Standard and Custom. Choose and pay inside the app (Settings > Choose a plan)\n' +
           '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
           '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
           '• Plan screens now in Hindi and Gujarati\n' +
@@ -87,10 +85,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.23_Update.apk',
+          '• Release APK: DairyDesk_v1.1.24_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.23_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.24_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };

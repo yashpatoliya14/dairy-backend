@@ -2,47 +2,39 @@
 
 // Admin types any customer count; pricing scales per customer from the per-100 rates.
 export const PLAN_MAX_CUSTOMERS = 100_000;
-// Plans a dairy buys in the app: Custom is for more customers than Standard's 300.
-export const CUSTOM_MIN_CUSTOMERS = 301;
 export const isPlanCustomers = (n: unknown): n is number =>
   Number.isInteger(n) && (n as number) >= 1 && (n as number) <= PLAN_MAX_CUSTOMERS;
 export const TRIAL_DAYS = 30;
 export const TRIAL_QUOTA = 300;
 // Accounts that existed before plans launched get their 30 free days from launch, not signup.
 export const PLAN_LAUNCH = new Date('2026-11-29T00:00:00+05:30');
-export const MSG_COST = 0.15; // ₹ per WhatsApp utility message
-export const QR_MSG_COST = 0.75; // ₹ per month-end statement with QR photo
+export const MSG_COST = 0.15; // ₹ WhatsApp charges us per utility message
+export const TOPUP_PRICE = 0.25; // ₹ per extra message a dairy buys: cost 0.15 + margin 0.10
+export const TOPUP_MIN = 100; // smallest top-up, in messages
+export const TOPUP_MAX = 100_000;
 
-// Per 100 customers per month. Monthly is compulsory; the rest are add-ons.
-export const PLAN_RATES = {
-  monthly: { price: 99, messages: 100 },
-  biweekly: { price: 39, messages: 100 }, // +1 bill on the 15th
-  weekly: { price: 99, messages: 300 }, // +3 bills (7th, 14th, 21st)
-  daily: { price: 899, messages: 3000 }, // +30 daily entries
-  qr: { price: 100, messages: 0 }, // ₹1/customer: month-end statement becomes a QR photo
+// Every plan: 1 WhatsApp message per customer per month, any kind (daily, weekly, bi-weekly,
+// monthly). Need more? Buy extra messages (top-up) at TOPUP_PRICE.
+export const PLAN_TIERS = {
+  starter: { customers: 100, price: 99 },
+  standard: { customers: 200, price: 199 },
 } as const;
+// Custom: 300, 400, 500... customers at ₹1 per customer per month.
+export const CUSTOM_MIN_CUSTOMERS = 300;
+export const CUSTOM_STEP = 100;
+export const CUSTOM_PRICE_PER_CUSTOMER = 1;
 
 // Billing period in months -> discount on the monthly price. Quota is always per month.
 export const PLAN_PERIODS: Record<number, { label: string; discount: number }> = {
   1: { label: 'Monthly', discount: 0 },
-  3: { label: 'Quarterly', discount: 0.05 },
-  6: { label: '6 months', discount: 0.1 },
-  12: { label: 'Yearly', discount: 2 / 12 }, // 2 months free
+  12: { label: 'Yearly', discount: 0.1 },
 };
 
-// Fixed plans a dairy buys in the app; 'custom' uses PLAN_RATES/PLAN_PERIODS above.
-// Prices are per month; yearly billing takes the discount off 12 months.
-export const PLAN_TIERS = {
-  // Yearly Starter is exactly ₹135/month (₹1620/year).
-  starter: { customers: 150, price: 149, weeklyPrice: null, yearlyDiscount: 1 - 135 / 149, bills: false },
-  standard: { customers: 300, price: 299, weeklyPrice: 399, yearlyDiscount: 0.15, bills: true },
-} as const;
 export type FixedTier = keyof typeof PLAN_TIERS;
 export type PlanTier = FixedTier | 'custom';
 export const isFixedTier = (t: unknown): t is FixedTier => t === 'starter' || t === 'standard';
 export const TIER_PERIODS = [1, 12];
 
-export type PlanFeature = keyof typeof PLAN_RATES;
 export type MessageKind = 'daily' | 'weekly' | 'biweekly' | 'bill';
 
 export interface PlanFields {
@@ -57,6 +49,9 @@ export interface PlanFields {
   createdAt?: Date | string | null;
   quotaMonth?: string | null;
   quotaUsed?: number;
+  /** Extra messages bought for topupMonth (YYYY-MM, IST). */
+  topupMonth?: string | null;
+  topupMessages?: number;
 }
 
 /** Quota month in IST, e.g. "2026-11". */
@@ -69,38 +64,22 @@ export function quotaMonthOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
 }
 
-/** Price, quota, WhatsApp cost and margin for a paid plan (per month, and for the billing period). */
-export function planPrice(
-  customers: number,
-  f: Pick<PlanFields, 'planDaily' | 'planWeekly' | 'planBiweekly' | 'planQr'>,
-  months = 1,
-) {
-  const discount = PLAN_PERIODS[months]?.discount ?? 0;
-  const blocks = customers / 100;
-  const picked: PlanFeature[] = ['monthly'];
-  if (f.planBiweekly) picked.push('biweekly');
-  if (f.planWeekly) picked.push('weekly');
-  if (f.planDaily) picked.push('daily');
-  if (f.planQr) picked.push('qr');
-
-  const price = picked.reduce((s, k) => s + PLAN_RATES[k].price, 0) * blocks;
-  // Round up so a 150-customer plan never gets a fractional message.
-  const quota = Math.ceil(picked.reduce((s, k) => s + PLAN_RATES[k].messages, 0) * blocks);
-  // QR replaces the text month-end statement, so it costs the difference per customer.
-  const cost = quota * MSG_COST + (f.planQr ? customers * (QR_MSG_COST - MSG_COST) : 0);
-  return priced(price, quota, cost, months, discount);
+/** Price, quota, WhatsApp cost and margin for a Custom plan of [customers] (₹1 and 1 message each). */
+export function planPrice(customers: number, months = 1) {
+  return priced(customers * CUSTOM_PRICE_PER_CUSTOMER, customers, customers * MSG_COST, months);
 }
 
-/** Price of a fixed plan. Weekly bills only exist on plans that send bills. */
-export function tierPrice(tier: FixedTier, weekly: boolean, months: number) {
+/** Price of a fixed plan (Starter / Standard). */
+export function tierPrice(tier: FixedTier, months: number) {
   const t = PLAN_TIERS[tier];
-  const wk = t.bills && weekly && t.weeklyPrice !== null;
-  const price = wk ? t.weeklyPrice! : t.price;
-  const quota = t.bills ? t.customers * (wk ? 4 : 1) : 0; // monthly bill + 3 weekly bills
-  return priced(price, quota, quota * MSG_COST, months, months === 12 ? t.yearlyDiscount : 0);
+  return priced(t.price, t.customers, t.customers * MSG_COST, months);
 }
 
-function priced(price: number, quota: number, cost: number, months: number, discount: number) {
+/** Price of [messages] extra messages for this month. */
+export const topupPrice = (messages: number) => Math.round(messages * TOPUP_PRICE * 100) / 100;
+
+function priced(price: number, quota: number, cost: number, months: number) {
+  const discount = PLAN_PERIODS[months]?.discount ?? 0;
   const round = (n: number) => Math.round(n * 100) / 100;
   const periodPrice = Math.round(price * months * (1 - discount));
   const monthly = periodPrice / months;
@@ -137,26 +116,23 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;
   // Priced even when lapsed, so the app can show the renewal price.
   const pricing = tier
-    ? tierPrice(d.planTier as FixedTier, !!d.planWeekly, months)
+    ? tierPrice(d.planTier as FixedTier, months)
     : hasPlan
-      ? planPrice(d.planCustomers!, d, months)
+      ? planPrice(d.planCustomers!, months)
       : null;
+  const topup = d.topupMonth === month ? (d.topupMessages ?? 0) : 0;
   const all = status === 'trial';
+  const lapsed = status === 'expired';
 
   return {
     status,
     tier: tier ? (d.planTier as FixedTier) : hasPlan ? ('custom' as const) : null,
     customers: tier ? tier.customers : hasPlan ? d.planCustomers! : null,
-    features: tier && paid
-      ? { monthly: tier.bills, biweekly: false, weekly: tier.bills && !!d.planWeekly, daily: false, qr: false }
-      : {
-          monthly: status !== 'expired',
-          biweekly: all || (paid && !!d.planBiweekly),
-          weekly: all || (paid && !!d.planWeekly),
-          daily: all || (paid && !!d.planDaily),
-          qr: all || (paid && !!d.planQr),
-        },
-    quota: paid ? pricing!.quota : all ? TRIAL_QUOTA : 0,
+    // No per-kind locks: any message kind can be sent while the plan or trial is on.
+    features: { monthly: !lapsed, biweekly: !lapsed, weekly: !lapsed, daily: !lapsed, qr: !lapsed },
+    // Plan messages plus extra messages bought this month.
+    quota: (paid ? pricing!.quota : all ? TRIAL_QUOTA : 0) + (lapsed ? 0 : topup),
+    topup,
     used,
     month,
     trialEndsAt: trialEndsAt.toISOString(),
@@ -183,13 +159,7 @@ export function planBlockReason(
     return plan.tier
       ? 'Your plan has ended. Renew it in Settings > Choose a plan to keep sending WhatsApp messages.'
       : 'Your 30-day free trial has ended. Choose a plan in Settings to keep sending WhatsApp messages.';
-  if (plan.status === 'active' && plan.quota === 0)
-    return 'Automatic WhatsApp messages are not in your plan. Upgrade your plan to send them.';
-  if (kind === 'daily' && !plan.features.daily)
-    return 'Daily WhatsApp messages are not in your plan. Contact us to upgrade your plan.';
-  if ((kind === 'weekly' || kind === 'biweekly') && !plan.features[kind])
-    return `${kind === 'weekly' ? 'Weekly' : 'Bi-weekly'} WhatsApp bills are not in your plan. Upgrade your plan to send them.`;
   if (plan.used + count > plan.quota)
-    return `Monthly WhatsApp quota reached (${plan.used}/${plan.quota} used). Contact us to upgrade your plan.`;
+    return `This month's WhatsApp messages are used up (${plan.used}/${plan.quota}). Buy extra messages in Settings > Choose a plan.`;
   return null;
 }
