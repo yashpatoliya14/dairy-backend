@@ -33,19 +33,19 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.25',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.26',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 87,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 88,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.25',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.26',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.25 Update Available! 🚀',
+        'DairyDesk v1.1.26 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
         '• Free trial: the Starter plan free for 30 days (100 customers, 100 messages)\n' +
@@ -87,10 +87,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.25_Update.apk',
+          '• Release APK: DairyDesk_v1.1.26_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.25_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.26_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };
