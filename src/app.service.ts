@@ -33,22 +33,25 @@ export class AppService {
       this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.21',
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.22',
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 83,
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 84,
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.21',
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.22',
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
           : true,
       title:
         this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.21 Update Available! 🚀',
+        'DairyDesk v1.1.22 Update Available! 🚀',
       releaseNotes:
         this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
+        '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
+          '• Clear "please wait" screen while your payment is confirmed\n' +
+          '• New animated "Plan activated" screen after payment\n' +
+          '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
           '• Daily WhatsApp message uses the new template, in your app language\n' +
           '• Starter plan is now ₹149/month (₹135/month on yearly)\n' +
           '• Other items are named "Other" by default: just enter the price, or tap the name to change it\n' +
@@ -71,7 +74,6 @@ export class AppService {
           '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
           '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
           '• Plan screens now in Hindi and Gujarati\n' +
-          '• Renew early and keep your remaining days; switching plans carries unused days over\n' +
           '• Your plan turns on even if the app closes right after paying\n' +
           '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
           '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
@@ -83,10 +85,10 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.21_Update.apk',
+          '• Release APK: DairyDesk_v1.1.22_Update.apk',
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.21_${isDev ? 'Dev' : 'Update'}.apk`,
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.22_${isDev ? 'Dev' : 'Update'}.apk`,
       apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
       publishedAt: new Date().toISOString(),
     };

@@ -71,32 +71,15 @@ describe('plan period', () => {
     expect(planBlockReason(p, 'bill', 1)).toMatch(/plan has ended/);
   });
 
-  it('renewing early starts the new period when the old one ends', () => {
+  it('renewal is always the purchase date plus the period, even with days left', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'standard' }), now);
-    applySelection(d, sel({ tier: 'standard' }), new Date(now.getTime() + 20 * day));
-    expect(planSummary(d, now).renewsAt).toBe('2027-05-01T10:00:00.000Z');
-  });
-
-  it('switching plans carries unused days over by value', () => {
-    const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'starter' }), now); // ₹149/month, renews 2027-04-01 (31 days)
-    const later = new Date(now.getTime() + 11 * day); // 20 days of Starter left = ₹96.77
-    applySelection(d, sel({ tier: 'standard' }), later); // ₹299/month -> ~10 days credit
-    const start = new Date(d.planStartedAt!).getTime();
-    expect((start - later.getTime()) / day).toBeCloseTo((20 * 149) / 299, 5);
-  });
-
-  it('moving to a cheaper plan keeps unused days without multiplying them', () => {
-    const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'custom', customers: 5000, periodMonths: 12 }), now);
-    const oldRenewal = new Date(planSummary(d, now).renewsAt!).getTime();
-    for (let i = 0; i < 5; i++) {
-      applySelection(d, sel({ tier: 'starter' }), now);
-      applySelection(d, sel({ tier: 'standard' }), now);
-    }
-    // Never later than the old renewal plus one month of the new plan.
-    expect(new Date(planSummary(d, now).renewsAt!).getTime()).toBeLessThanOrEqual(oldRenewal + 31 * day);
+    applySelection(d, sel({ tier: 'standard' }), now); // renews 2027-04-01
+    const later = new Date(now.getTime() + 20 * day); // 2027-03-21, 11 days still left
+    applySelection(d, sel({ tier: 'standard' }), later);
+    expect(planSummary(d, later).renewsAt).toBe('2027-04-21T10:00:00.000Z');
+    applySelection(d, sel({ tier: 'custom', customers: 5000, periodMonths: 12 }), later);
+    applySelection(d, sel({ tier: 'starter', periodMonths: 12 }), later);
+    expect(planSummary(d, later).renewsAt).toBe('2028-03-21T10:00:00.000Z');
   });
 
   it('a lapsed plan restarts from the payment day', () => {
