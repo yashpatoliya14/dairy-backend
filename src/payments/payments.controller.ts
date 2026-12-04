@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -30,6 +30,12 @@ export class PaymentsController {
   @HttpCode(200)
   createTopupOrder(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     return this.payments.createTopupOrder(req.user.sub, body);
+  }
+
+  /** The signed-in dairy's purchases: plans and extra messages, newest first. */
+  @Get('payments/history')
+  history(@Req() req: AuthenticatedRequest, @Query('page') page?: string) {
+    return this.payments.history(req.user.sub, Number(page) || 1);
   }
 
   /** Test server only: clear the plan and restart the free trial. */

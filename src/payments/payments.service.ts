@@ -13,6 +13,7 @@ import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
 import { planSummary } from '../distributors/plan.js';
+import { describePayment, type PaymentRow } from '../admin/admin-billing.js';
 import {
   type PlanSelection,
   applySelection,
@@ -96,6 +97,24 @@ export class PaymentsService {
       [order.id, d.did, amount, JSON.stringify({ topup: messages })],
     );
     return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName, messages };
+  }
+
+  /** This account's purchases (plans and extra messages), newest first. Never another account's. */
+  async history(userId: string, page = 1, pageSize = 20) {
+    const d = await this.distributorFor(userId);
+    const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
+    const p = Math.max(Number(page) || 1, 1);
+    const rows = await this.conn().execute<PaymentRow[]>(
+      `SELECT order_id, did, amount, selection, status, payment_id, created_at, paid_at FROM plan_payments
+       WHERE did = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      [d.did, size + 1, (p - 1) * size],
+    );
+    const now = new Date();
+    return {
+      page: p,
+      hasMore: rows.length > size,
+      items: rows.slice(0, size).map((r) => describePayment(r, now)),
+    };
   }
 
   /** Only the test (dev) server allows a plan reset; the live server never does. */

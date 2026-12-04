@@ -95,6 +95,19 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS trial_started_at timestamptz;
     -- Payment QR (base64 PNG/JPEG) printed on this dairy's PDF bills; per account, not per phone
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS payment_qr text;
+
+    -- Every admin change to a dairy's plan or message quota: who, what, before and after
+    CREATE TABLE IF NOT EXISTS public.admin_audit (
+      id bigserial PRIMARY KEY,
+      admin_uid uuid NOT NULL,
+      did uuid NOT NULL REFERENCES public.distributors(did) ON DELETE CASCADE,
+      action varchar(32) NOT NULL,
+      before jsonb,
+      after jsonb,
+      note text,
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_did ON public.admin_audit (did, created_at DESC);
     -- Undo plan starts pushed years ahead by the old carry-over bug (cheaper plans multiplied unused days).
     UPDATE public.distributors SET plan_started_at = now() WHERE plan_started_at > now() + interval '24 months';
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
@@ -114,6 +127,7 @@ export async function runMigration() {
       created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
       paid_at timestamptz
     );
+    CREATE INDEX IF NOT EXISTS idx_plan_payments_did ON public.plan_payments (did, created_at DESC);
 
     -- Milk entry request IDs already applied, so app retries never add milk twice
     CREATE TABLE IF NOT EXISTS public.entry_requests (

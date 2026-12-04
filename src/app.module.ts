@@ -12,6 +12,7 @@ import { MilkEntry } from './entities/milk-entry.entity.js';
 import { DailyMessageLog } from './entities/daily-message-log.entity.js';
 import { PaymentEntry } from './entities/payment-entry.entity.js';
 import { CustomersModule } from './customers/customers.module.js';
+import { AdminModule } from './admin/admin.module.js';
 import { DistributorsModule } from './distributors/distributors.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -39,6 +40,7 @@ import { PaymentsModule } from './payments/payments.module.js';
     UsersModule,
     AuthModule,
     DistributorsModule,
+    AdminModule,
     CustomersModule,
     SettingsModule,
     WhatsAppModule,
