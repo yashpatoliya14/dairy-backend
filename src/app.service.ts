@@ -22,33 +22,13 @@ export interface AppVersionCheckResult extends AppVersionInfo {
   currentClientBuildNumber?: number;
 }
 
-@Injectable()
-export class AppService {
-  private readonly logger = new Logger(AppService.name);
-  private versionConfig: AppVersionInfo;
+/** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
+const DEV = { version: '1.1.30', build: 92, apk: 'DairyDesk_v1.1.30_Dev.apk', size: '69.1 MB' };
 
-  constructor(private readonly configService?: ConfigService) {
-    // The dev server (APP_ENV=development in its .env, or Render) serves the dev-server APK.
-    const isDev =
-      this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
-    this.versionConfig = {
-      latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? '1.1.29',
-      buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? 91,
-      ),
-      minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? '1.1.29',
-      forceUpdate:
-        this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
-          ? false
-          : true,
-      title:
-        this.configService?.get<string>('APP_UPDATE_TITLE') ??
-        'DairyDesk v1.1.29 Update Available! 🚀',
-      releaseNotes:
-        this.configService?.get<string>('APP_RELEASE_NOTES') ??
-        '• Payment QR is now saved to your account: it stays when you change phone, and another account never sees it. Please add your QR again once in Settings > Payment QR\n' +
+/** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
+const DEV_NOTES =
+  '• Play Store fixes: smaller, protected app code; full-screen display on Android 15; tablets can rotate\n' +
+          '• Payment QR is now saved to your account: it stays when you change phone, and another account never sees it. Please add your QR again once in Settings > Payment QR\n' +
           '• Plans show the full price: monthly, or yearly with 10% off\n' +
           '• Simpler payment bar: just Pay now\n' +
           '• New look for your plan in Settings\n' +
@@ -91,11 +71,71 @@ export class AppService {
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.29_Update.apk',
+          '• Release APK: DairyDesk_v1.1.30_Dev.apk';
+
+@Injectable()
+export class AppService {
+  private readonly logger = new Logger(AppService.name);
+  private versionConfig: AppVersionInfo;
+
+  /**
+   * What the LIVE server offers. Only a release built with the live signing key can install over the
+   * Play Store / live app, so this stays on the last such release until the next one is published to
+   * apk-releases as DairyDesk_v<version>_Update.apk. The dev server offers the newest Dev build below.
+   */
+  static readonly LIVE = {
+    version: '1.1.16',
+    build: 78,
+    apk: 'DairyDesk_v1.1.16_Update.apk',
+    size: '69.0 MB',
+    notes:
+      '• Cleaner Choose a plan screen; Custom plans now start at 301 customers\n' +
+            '• New plans: Starter, Standard and Custom. Choose and pay inside the app (Settings > Choose a plan)\n' +
+            '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
+            '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
+            '• Plan screens now in Hindi and Gujarati\n' +
+            '• Renew early and keep your remaining days; switching plans carries unused days over\n' +
+            '• Your plan turns on even if the app closes right after paying\n' +
+            '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
+            '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
+            '• Milk entries save instantly, even without internet\n' +
+            '• Every entry is kept on the phone and sent automatically until the server has it\n' +
+            '• A retry never adds milk twice\n' +
+            '• A badge on the home screen shows entries still waiting to sync\n' +
+            '• No popup after saving, so the next entry can start right away\n' +
+            '• Saving an entry now gives a short vibration and a green tick\n' +
+            '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
+            '• Future updates download inside the app\n' +
+            '• Release APK: DairyDesk_v1.1.16_Update.apk',
+  };
+
+  constructor(private readonly configService?: ConfigService) {
+    // The dev server (APP_ENV=development in its .env, or Render) serves the dev-server APK.
+    const isDev =
+      this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
+    const live = AppService.LIVE;
+    this.versionConfig = {
+      latestVersion:
+        this.configService?.get<string>('APP_LATEST_VERSION') ?? (isDev ? DEV.version : live.version),
+      buildNumber: Number(
+        this.configService?.get<string>('APP_BUILD_NUMBER') ?? (isDev ? DEV.build : live.build),
+      ),
+      minSupportedVersion:
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? (isDev ? DEV.version : live.version),
+      forceUpdate:
+        this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
+          ? false
+          : true,
+      title:
+        this.configService?.get<string>('APP_UPDATE_TITLE') ??
+        `DairyDesk v${isDev ? DEV.version : live.version} Update Available! 🚀`,
+      releaseNotes:
+        this.configService?.get<string>('APP_RELEASE_NOTES') ??
+        (isDev ? DEV_NOTES : live.notes),
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
-        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/DairyDesk_v1.1.29_${isDev ? 'Dev' : 'Update'}.apk`,
-      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? '69.7 MB' : '69.0 MB'),
+        `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/${isDev ? DEV.apk : live.apk}`,
+      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? DEV.size : live.size),
       publishedAt: new Date().toISOString(),
     };
   }
