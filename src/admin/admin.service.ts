@@ -107,7 +107,9 @@ export class AdminService {
     const d = await this.dairy(did);
     const payments = await this.planPayments({ did, pageSize: 200 });
     const audit = await this.conn().execute(
-      'SELECT id, admin_uid, action, before, after, note, created_at FROM admin_audit WHERE did = ? ORDER BY created_at DESC LIMIT 100',
+      `SELECT a.id, a.admin_uid, COALESCE(u.name, u.email) AS admin_name, a.action, a.before, a.after, a.note, a.created_at
+       FROM admin_audit a LEFT JOIN users u ON u.uid = a.admin_uid
+       WHERE a.did = ? ORDER BY a.created_at DESC LIMIT 100`,
       [did],
     );
     return {
