@@ -35,12 +35,12 @@ describe('AppController', () => {
     it('dev server offers the newest Dev build', () => {
       const config = { get: (k: string) => (k === 'APP_ENV' ? 'development' : undefined) };
       const dev = new AppController(new AppService(config as any));
-      const res = dev.getAppVersion('1.1.29', '91');
+      const res = dev.getAppVersion('1.1.30', '92');
       expect(res.isUpdateAvailable).toBe(true);
       expect(res.mustForceUpdate).toBe(true);
-      expect(res.latestVersion).toBe('1.1.30');
-      expect(res.downloadUrl).toContain('DairyDesk_v1.1.30_Dev.apk');
-      expect(dev.getAppVersion('1.1.30', '92').isUpdateAvailable).toBe(false);
+      expect(res.latestVersion).toBe('1.1.31');
+      expect(res.downloadUrl).toContain('DairyDesk_v1.1.31_Dev.apk');
+      expect(dev.getAppVersion('1.1.31', '93').isUpdateAvailable).toBe(false);
     });
   });
 });
