@@ -23,11 +23,13 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 }
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
-const DEV = { version: '1.1.31', build: 93, apk: 'DairyDesk_v1.1.31_Dev.apk', size: '69.3 MB' };
+const DEV = { version: '1.1.32', build: 94, apk: 'DairyDesk_v1.1.32_Dev.apk', size: '69.4 MB' };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
-  '• Back button asks before closing the app; screens refresh when you come back to the app\n' +
+  '• Payment history: Settings > your plan > Payment history shows every plan and message purchase, with the payment ID for support\n' +
+          '• Security: entries saved offline stay with your account when someone else signs in on the phone; login data is not copied to phone backups\n' +
+          '• Back button asks before closing the app; screens refresh when you come back to the app\n' +
           '• Same look for buttons, dialogs and headers everywhere; easier typing (Next / Done keys)\n' +
           '• Play Store fixes: smaller, protected app code; full-screen display on Android 15; tablets can rotate\n' +
           '• Payment QR is now saved to your account: it stays when you change phone, and another account never sees it. Please add your QR again once in Settings > Payment QR\n' +
@@ -73,7 +75,7 @@ const DEV_NOTES =
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.31_Dev.apk';
+          '• Release APK: DairyDesk_v1.1.32_Dev.apk';
 
 @Injectable()
 export class AppService {
