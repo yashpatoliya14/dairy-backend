@@ -34,6 +34,16 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
+# Security: report (never print) whether the JWT secret is safe. With a missing or default secret
+# anyone can sign tokens for any account, including admin. Set JWT_SECRET=$(openssl rand -hex 48).
+JWT_SECRET_VALUE="$(grep -E '^JWT_SECRET=' .env | tail -n1 | cut -d= -f2- | tr -d '"'"'"' \r' || true)"
+if [[ -z "$JWT_SECRET_VALUE" || "$JWT_SECRET_VALUE" == "development-only-change-me" || ${#JWT_SECRET_VALUE} -lt 32 ]]; then
+    echo "SECURITY WARNING: JWT_SECRET in $APP_DIR/.env is missing, the public default, or under 32 characters."
+else
+    echo "SECURITY: JWT_SECRET is set (${#JWT_SECRET_VALUE} characters)."
+fi
+unset JWT_SECRET_VALUE
+
 # Update source code
 echo "[1/5] Fetching latest code..."
 git fetch origin "$BRANCH"

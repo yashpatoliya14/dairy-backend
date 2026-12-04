@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { maskPhone } from '../common/redact.js';
 import {
   BadGatewayException,
   ForbiddenException,
@@ -777,6 +779,27 @@ export class WhatsAppService {
     return null;
   }
 
+  /**
+   * Meta signs each webhook with the app secret (X-Hub-Signature-256: sha256=<hex HMAC of the raw body>).
+   * Without WHATSAPP_APP_SECRET configured the check is skipped (and a warning logged once).
+   */
+  webhookSignatureOk(rawBody: Buffer | undefined, header: string | undefined): boolean {
+    const secret = this.config.get<string>('WHATSAPP_APP_SECRET')?.trim();
+    if (!secret) {
+      if (!this.warnedNoAppSecret) {
+        this.warnedNoAppSecret = true;
+        this.logger.warn('WHATSAPP_APP_SECRET is not set: WhatsApp webhook signatures are not checked');
+      }
+      return true;
+    }
+    if (!rawBody || !header?.startsWith('sha256=')) return false;
+    const expected = Buffer.from(createHmac('sha256', secret).update(rawBody).digest('hex'));
+    const got = Buffer.from(header.slice('sha256='.length));
+    return expected.length === got.length && timingSafeEqual(expected, got);
+  }
+
+  private warnedNoAppSecret = false;
+
   processWebhookPayload(payload: MetaWebhookPayload): void {
     if (payload.object !== 'whatsapp_business_account') return;
     for (const entry of payload.entry ?? []) {
@@ -784,12 +807,11 @@ export class WhatsAppService {
         const value = change.value;
         for (const message of value?.messages ?? []) {
           const from = message.from ?? 'unknown';
-          const name = value?.contacts?.[0]?.profile?.name ?? 'Unknown';
           this.logger.log(
-            `Incoming ${message.type ?? 'unknown'} message from ${name} (${from})`,
+            `Incoming ${message.type ?? 'unknown'} message from ${maskPhone(from)}`,
           );
           if (message.text?.body)
-            this.logger.log(`Text: "${message.text.body}"`);
+            this.logger.log(`Text: ${message.text.body.length} chars`);
           if (message.id) {
             this.markMessageAsRead(message.id).catch((error) =>
               this.logger.warn(
@@ -801,7 +823,7 @@ export class WhatsAppService {
         for (const status of value?.statuses ?? []) {
           this.logger.log(
             `Message ${status.id ?? 'unknown'} -> ${status.status ?? 'unknown'} ` +
-              `(to: ${status.recipient_id ?? 'unknown'})`,
+              `(to: ${maskPhone(status.recipient_id ?? 'unknown')})`,
           );
         }
       }

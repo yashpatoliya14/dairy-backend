@@ -1,3 +1,4 @@
+import { Limits, RateLimit } from '../common/rate-limit.js';
 import {
   Body,
   Controller,
@@ -52,6 +53,7 @@ export class CustomersController {
   }
 
   @Post('scan-cards')
+  @RateLimit(...Limits.scan)
   scanCards(
     @Req() request: AuthenticatedRequest,
     @Body() dto: ScanCardsDto,

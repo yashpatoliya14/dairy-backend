@@ -576,7 +576,7 @@ Go to **[Render Dashboard](https://dashboard.render.com/)** ➔ Select Service *
 | `WHATSAPP_API_URL` | `https://graph.facebook.com/v21.0` |
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` | `2473183253205958` |
 | `WHATSAPP_PHONE_NUMBER_ID` | `1307155675822696` |
-| `WHATSAPP_ACCESS_TOKEN` | `EAAzw1veo958BSvlSfcjWKIE5tv3zh3tkBmMOvcrBbaPXRxdnDLUMEe7lW6Qi9AMcpntZAPgv3f4hHTIVHPBF4BaxVVRfQ2jYMPCSKjewTF8y5bx5Ry7n31jfZADHchje9XGD6NGBgBkLWhDmQv9tvMXbhabFCTfSIcMSBJHJATCISHrAaov0ZCuP3ol1h2WMo2w0wppnlrocbNSRwaxmWdIxg6PGyQLhaVdSfLdzXtk3TfgdeuDuzl734mD0e2bHP65K79RdM950LIIdTOf` |
+| `WHATSAPP_ACCESS_TOKEN` | `<WHATSAPP_ACCESS_TOKEN from the server .env — never commit it>` |
 | `WHATSAPP_APP_ID` | `3642505789241247` |
 | `WHATSAPP_APP_SECRET` | *(Get from Meta Dashboard: Settings → Basic → App Secret)* |
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | `48c24a6eb8489621c4e9a22933d477dd19c4f37d2513d7ec` |
@@ -639,7 +639,7 @@ Once Phase 1 is deployed on Render, fill this in the Meta Developer Dashboard:
 |---|---|---|
 | **WhatsApp Business Account ID (WABA ID)** | `2473183253205958` | Your WhatsApp Business Account identifier (Haresh's Milk) |
 | **Phone Number ID** | `1307155675822696` | ID of the registered WhatsApp phone number |
-| **Permanent Access Token** | `EAAzw1veo958BSvlSfcjWKIE5tv3zh3tkBmMOvcrBbaPXRxdnDLUMEe7lW6Qi9AMcpntZAPgv3f4hHTIVHPBF4BaxVVRfQ2jYMPCSKjewTF8y5bx5Ry7n31jfZADHchje9XGD6NGBgBkLWhDmQv9tvMXbhabFCTfSIcMSBJHJATCISHrAaov0ZCuP3ol1h2WMo2w0wppnlrocbNSRwaxmWdIxg6PGyQLhaVdSfLdzXtk3TfgdeuDuzl734mD0e2bHP65K79RdM950LIIdTOf` | Permanent System User Token |
+| **Permanent Access Token** | `<WHATSAPP_ACCESS_TOKEN from the server .env — never commit it>` | Permanent System User Token |
 | **App ID** | `3642505789241247` | Your Meta App ID |
 | **App Secret** | *(Meta Dashboard ➔ Settings ➔ Basic ➔ App Secret)* | Used for webhook payload signature validation |
 | **Webhook Verify Token** | `48c24a6eb8489621c4e9a22933d477dd19c4f37d2513d7ec` | Secret token to authenticate Meta's webhook challenge |

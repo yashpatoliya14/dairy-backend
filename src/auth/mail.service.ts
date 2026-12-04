@@ -1,3 +1,4 @@
+import { maskEmail } from '../common/redact.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -118,8 +119,9 @@ export class MailService {
       </div>
     `.trim();
 
-    // Always log code in server logs for visibility & debugging
-    this.logger.log(`[AUTH] Generated ${purpose} verification code for ${email}: ${code}`);
+    // The code is a password: only the test server logs it (for testing without email).
+    const devServer = this.config.get<string>('APP_ENV') === 'development';
+    this.logger.log(`[AUTH] Generated ${purpose} code for ${maskEmail(email)}${devServer ? `: ${code}` : ''}`);
 
     // Try 1: Resend HTTP API (Port 443)
     if (this.resendApiKey) {
@@ -141,7 +143,7 @@ export class MailService {
             timeout: 10000,
           },
         );
-        this.logger.log(`Sent ${purpose} email to ${email} via Resend HTTP API`);
+        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via Resend HTTP API`);
         return;
       } catch (err: any) {
         this.logger.warn(`Resend HTTP API failed: ${err?.response?.data?.message || err?.message}`);
@@ -172,7 +174,7 @@ export class MailService {
             timeout: 10000,
           },
         );
-        this.logger.log(`Sent ${purpose} email to ${email} via Brevo HTTP API (status: ${response.status})`);
+        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via Brevo HTTP API (status: ${response.status})`);
         return;
       } catch (err: any) {
         this.logger.warn(`Brevo HTTP API failed: ${err?.response?.data?.message || err?.message}`);
@@ -191,7 +193,7 @@ export class MailService {
           text,
           html,
         });
-        this.logger.log(`Sent ${purpose} email to ${email} via SMTP`);
+        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via SMTP`);
         return;
       } catch (err: any) {
         this.logger.error(

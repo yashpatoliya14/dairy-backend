@@ -3,6 +3,7 @@
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
   NotFoundException,
   Param,
@@ -12,6 +13,8 @@
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
+import { Limits, RateLimit } from '../common/rate-limit.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { WhatsAppService } from './whatsapp.service.js';
@@ -55,7 +58,14 @@ export class WhatsAppController {
 
   @Post('webhook')
   @HttpCode(200)
-  handleWebhook(@Body() body: MetaWebhookPayload) {
+  handleWebhook(
+    @Req() req: Request & { rawBody?: Buffer },
+    @Headers('x-hub-signature-256') signature: string | undefined,
+    @Body() body: MetaWebhookPayload,
+  ) {
+    if (!this.whatsappService.webhookSignatureOk(req.rawBody, signature)) {
+      throw new ForbiddenException('Invalid signature');
+    }
     this.whatsappService.processWebhookPayload(body);
     return 'EVENT_RECEIVED';
   }
@@ -80,6 +90,7 @@ export class WhatsAppController {
 
   @UseGuards(JwtAuthGuard)
   @Post('send-daily-entry')
+  @RateLimit(...Limits.whatsapp)
   sendDailyEntry(
     @Req() request: AuthenticatedRequest,
     @Body() dto: SendDailyEntryDto,
@@ -89,6 +100,7 @@ export class WhatsAppController {
 
   @UseGuards(JwtAuthGuard)
   @Post('send-daily-entry-bulk')
+  @RateLimit(...Limits.whatsapp)
   sendDailyEntryBulk(
     @Req() request: AuthenticatedRequest,
     @Body() dto: SendDailyEntryBulkDto,
@@ -120,6 +132,7 @@ export class WhatsAppController {
 
   @UseGuards(JwtAuthGuard)
   @Post('send-text')
+  @RateLimit(...Limits.whatsapp)
   sendText(@Req() request: AuthenticatedRequest, @Body() dto: SendTextMessageRequest) {
     return this.metered(request, 'bill', 1, () => this.whatsappService.sendTextMessage(dto));
   }
@@ -130,6 +143,7 @@ export class WhatsAppController {
    */
   @UseGuards(JwtAuthGuard)
   @Post('send-bill')
+  @RateLimit(...Limits.whatsapp)
   sendBill(@Req() request: AuthenticatedRequest, @Body() dto: SendBillMessageRequest) {
     const kind = dto.type === 'monthly' ? 'bill' : (dto.type ?? 'daily');
     return this.metered(request, kind, 1, () =>
@@ -141,12 +155,14 @@ export class WhatsAppController {
 
   @UseGuards(JwtAuthGuard)
   @Post('send-template')
+  @RateLimit(...Limits.whatsapp)
   sendTemplate(@Req() request: AuthenticatedRequest, @Body() dto: SendTemplateMessageRequest) {
     return this.metered(request, 'bill', 1, () => this.whatsappService.sendTemplateMessage(dto));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('send-bulk')
+  @RateLimit(...Limits.whatsapp)
   sendBulk(@Req() request: AuthenticatedRequest, @Body() dto: BulkTemplateMessageDto) {
     // shortcut: failed sends inside the bulk are not refunded; refund per item if this endpoint gets real use
     return this.metered(request, 'bill', dto.customers.length, () =>
@@ -158,25 +174,29 @@ export class WhatsAppController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Admin only: uses the company WhatsApp token on Meta's API.
+  @UseGuards(AdminAuthGuard)
   @Get('inspect/:id')
   inspectNode(@Param('id') id: string) {
     return this.whatsappService.inspectNode(id);
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Admin only: uses the company WhatsApp token on Meta's API.
+  @UseGuards(AdminAuthGuard)
   @Get('templates')
   listTemplates() {
     return this.whatsappService.listTemplates();
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Admin only: uses the company WhatsApp token on Meta's API.
+  @UseGuards(AdminAuthGuard)
   @Post('create-bill-template')
   createBillTemplate() {
     return this.whatsappService.createBillTemplate();
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Admin only: uses the company WhatsApp token on Meta's API.
+  @UseGuards(AdminAuthGuard)
   @Get('debug')
   getDebug() {
     return this.whatsappService.getDiagnostics();

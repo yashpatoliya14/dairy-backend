@@ -20,22 +20,26 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { Limits, RateLimit } from '../common/rate-limit.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('signup')
+  @RateLimit(...Limits.signup)
   signup(@Body() dto: SignupDto) {
     return this.authService.signup(dto);
   }
 
   @Post('verify-email')
+  @RateLimit(...Limits.code)
   verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.authService.verifyEmail(dto);
   }
 
   @Post('resend-verification')
+  @RateLimit(...Limits.email)
   resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerification(dto);
   }
@@ -53,21 +57,25 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @RateLimit(...Limits.email)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
   @Post('reset-password')
+  @RateLimit(...Limits.code)
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
 
   @Post('login')
+  @RateLimit(...Limits.login)
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
 
   @Post('admin/login')
+  @RateLimit(...Limits.login)
   adminLogin(@Body() dto: LoginDto) {
     return this.authService.adminLogin(dto);
   }
