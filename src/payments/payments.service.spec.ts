@@ -3,30 +3,33 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsService } from './payments.service.js';
 
 const sel = { tier: 'standard', periodMonths: 1, customers: null };
+/** A 'created' plan_payments row for order_1. */
+const order = (selection: object) => ({
+  orderId: 'order_1',
+  distributor: { did: 'd1' },
+  selection,
+  status: 'created',
+});
 const sign = (body: string, secret: string) =>
   createHmac('sha256', secret).update(body).digest('hex');
 
 describe('PaymentsService', () => {
   let d: any; // the distributor's plan row
   let em: any;
+  let paid: any; // the order the next webhook pays
   let service: PaymentsService;
   let env: Record<string, string | undefined>;
 
   beforeEach(() => {
     d = { createdAt: new Date('2026-01-01') };
     const dist = { did: 'd1', plan: d };
+    paid = order(sel);
     em = {
-      // First call: the UPDATE ... RETURNING; it only "matches" once, like status = 'created'.
-      execute: vi
-        .fn()
-        .mockResolvedValueOnce([{ did: 'd1', selection: sel }])
-        .mockResolvedValue([]),
+      // The locked 'created' order matches once; once paid, no 'created' row is left.
+      findOne: vi.fn().mockResolvedValueOnce(paid).mockResolvedValue(null),
       findOneOrFail: vi.fn().mockResolvedValue(dist),
       flush: vi.fn(),
       refresh: vi.fn(),
-      getConnection: () => ({
-        execute: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
-      }),
     };
     em.transactional = (cb: any) => cb(em);
     env = {
@@ -40,6 +43,10 @@ describe('PaymentsService', () => {
         findOne: vi.fn().mockResolvedValue(dist),
       } as any,
       { get: (k: string) => env[k] } as any,
+      {
+        getEntityManager: () => em,
+        count: vi.fn().mockResolvedValue(1),
+      } as any,
     );
   });
 
@@ -56,10 +63,10 @@ describe('PaymentsService', () => {
   };
 
   it('a paid top-up adds its messages to the balance, not a plan', async () => {
-    em.execute = vi
+    em.findOne = vi
       .fn()
-      .mockResolvedValueOnce([{ did: 'd1', selection: { topup: 500 } }])
-      .mockResolvedValue([]);
+      .mockResolvedValueOnce(order({ topup: 500 }))
+      .mockResolvedValue(null);
     const { raw, sig, body } = webhook();
     await service.handleWebhook(raw, sig, body);
     expect(d.messagesLeft).toBe(500);
@@ -89,6 +96,10 @@ describe('PaymentsService', () => {
       messagesLeft: 200,
     });
     expect(em.flush).toHaveBeenCalledTimes(1);
+    expect(paid).toMatchObject({ status: 'paid', paymentId: 'pay_1' });
+    expect(paid.paidAt).toBeInstanceOf(Date);
+    // Locked, so verify and the webhook arriving together cannot both apply it.
+    expect(em.findOne.mock.calls[0][2]).toMatchObject({ lockMode: 3 });
   });
 
   it('webhook rejects a bad signature and fails loudly without a secret', async () => {

@@ -13,6 +13,7 @@ import { User } from './entities/user.entity.js';
 import { MilkEntry } from './entities/milk-entry.entity.js';
 import { MessageLog } from './entities/message-log.entity.js';
 import { PaymentEntry } from './entities/payment-entry.entity.js';
+import { PlanPayment } from './entities/plan-payment.entity.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { DistributorsModule } from './distributors/distributors.module.js';
@@ -43,6 +44,7 @@ import { PaymentsModule } from './payments/payments.module.js';
           MessageLog,
           PaymentEntry,
           DistributorPlan,
+          PlanPayment,
         ],
         driverOptions: {
           ssl: { rejectUnauthorized: false },

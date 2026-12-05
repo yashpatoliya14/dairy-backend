@@ -11,10 +11,16 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@mikro-orm/nestjs';
+import { LockMode } from '@mikro-orm/core';
 import { EntityRepository } from '@mikro-orm/postgresql';
+import { Customer } from '../entities/customer.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
+import {
+  PlanPayment,
+  type PaymentSelection,
+} from '../entities/plan-payment.entity.js';
 import { planSummary } from '../distributors/plan.js';
-import { describePayment, type PaymentRow } from '../admin/admin-billing.js';
+import { describePayment } from '../admin/admin-billing.js';
 import {
   type PlanSelection,
   applySelection,
@@ -40,6 +46,8 @@ export class PaymentsService {
     @InjectRepository(Distributor)
     private readonly distributors: EntityRepository<Distributor>,
     private readonly config: ConfigService,
+    @InjectRepository(PlanPayment)
+    private readonly payments: EntityRepository<PlanPayment>,
   ) {}
 
   /** Price for this user: an active plan's unused value is credited, and downgrades are blocked. */
@@ -59,10 +67,9 @@ export class PaymentsService {
     const amount = Math.round(q.payNow * 100); // paise, after the current plan's credit
     if (!Number.isInteger(amount) || amount < 100)
       throw new BadRequestException('Amount must be at least ₹1');
-    const [{ n }] = await this.conn().execute(
-      'SELECT count(*)::int AS n FROM customers WHERE did = ? AND is_active',
-      [d.did],
-    );
+    const n = await this.payments
+      .getEntityManager()
+      .count(Customer, { distributor: d, isActive: true });
     if (n > selectionCustomers(s))
       throw new BadRequestException(
         `You have ${n} customers but this plan allows ${selectionCustomers(s)}. Choose a bigger plan.`,
@@ -80,10 +87,7 @@ export class PaymentsService {
         credit: String(q.credit),
       },
     });
-    await this.conn().execute(
-      'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',
-      [order.id, d.did, amount, JSON.stringify(s)],
-    );
+    await this.saveOrder(order.id, d, amount, s);
     return {
       order_id: order.id,
       amount,
@@ -113,10 +117,7 @@ export class PaymentsService {
       receipt,
       notes: { did: d.did, topup: String(messages) },
     });
-    await this.conn().execute(
-      'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',
-      [order.id, d.did, amount, JSON.stringify({ topup: messages })],
-    );
+    await this.saveOrder(order.id, d, amount, { topup: messages });
     return {
       order_id: order.id,
       amount,
@@ -133,10 +134,13 @@ export class PaymentsService {
     const d = await this.distributorFor(userId);
     const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
     const p = Math.max(Number(page) || 1, 1);
-    const rows = await this.conn().execute<PaymentRow[]>(
-      `SELECT order_id, did, amount, selection, status, payment_id, created_at, paid_at FROM plan_payments
-       WHERE did = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-      [d.did, size + 1, (p - 1) * size],
+    const rows = await this.payments.find(
+      { distributor: d },
+      {
+        orderBy: { createdAt: 'desc' },
+        limit: size + 1,
+        offset: (p - 1) * size,
+      },
     );
     const now = new Date();
     return {
@@ -188,11 +192,8 @@ export class PaymentsService {
     const paid = await this.markPaid(orderId, paymentId, d.did);
     if (paid) return { success: true, plan: planSummary(paid.plan!) };
     // Already applied (by the webhook or an earlier verify): just return the plan.
-    const known = await this.conn().execute(
-      'SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?',
-      [orderId, d.did],
-    );
-    if (!known.length) throw new BadRequestException('Unknown order');
+    const known = await this.payments.count({ orderId, distributor: d });
+    if (!known) throw new BadRequestException('Unknown order');
     await this.distributors.getEntityManager().refresh(d.plan!);
     return { success: true, plan: planSummary(d.plan!) };
   }
@@ -238,24 +239,29 @@ export class PaymentsService {
     did?: string,
   ): Promise<Distributor | null> {
     return this.distributors.getEntityManager().transactional(async (em) => {
-      const rows: {
-        did: string;
-        selection: PlanSelection & { topup?: number };
-      }[] = await em.execute(
-        `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now(), updated_at = now()
-         WHERE order_id = ? AND status = 'created'${did ? ' AND did = ?' : ''} RETURNING did, selection`,
-        did ? [paymentId, orderId, did] : [paymentId, orderId],
+      // Row lock: verify and the webhook can arrive together; the second sees it paid and skips.
+      const payment = await em.findOne(
+        PlanPayment,
+        {
+          orderId,
+          status: 'created',
+          ...(did ? { distributor: { did } } : {}),
+        },
+        { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true },
       );
-      if (!rows.length) return null;
+      if (!payment) return null;
+      payment.status = 'paid';
+      payment.paymentId = paymentId;
+      payment.paidAt = new Date();
       const d = await em.findOneOrFail(
         Distributor,
-        { did: rows[0].did },
+        { did: payment.distributor.did },
         { refresh: true },
       );
-      const sel = rows[0].selection;
+      const sel = payment.selection;
       // Same table and flow for plans and top-ups; a top-up row stores { topup: messages }.
       if (sel.topup) applyTopup(d.plan!, sel.topup);
-      else applySelection(d.plan!, sel);
+      else applySelection(d.plan!, sel as PlanSelection);
       await em.flush();
       this.log.log(
         `Plan paid: did=${d.did} order=${orderId} payment=${paymentId} ${sel.topup ? `topup=${sel.topup}` : `tier=${sel.tier}`}`,
@@ -353,8 +359,23 @@ export class PaymentsService {
     return d;
   }
 
-  /** Raw SQL connection. */
-  private conn() {
-    return this.distributors.getEntityManager().getConnection();
+  /** Saves a new Razorpay order as 'created'; it is applied once paid (markPaid). */
+  private async saveOrder(
+    orderId: string,
+    distributor: Distributor,
+    amount: number,
+    selection: PaymentSelection,
+  ) {
+    const em = this.payments.getEntityManager();
+    em.persist(
+      em.create(PlanPayment, {
+        orderId,
+        distributor,
+        amount,
+        selection,
+        status: 'created',
+      }),
+    );
+    await em.flush();
   }
 }

@@ -6,27 +6,19 @@ import {
   planSummary,
   type PlanFields,
 } from '../distributors/plan.js';
+import type { PlanPayment } from '../entities/plan-payment.entity.js';
 
-/** A row of plan_payments (amount in paise). */
-export interface PaymentRow {
-  order_id: string;
-  did: string;
-  amount: number | string;
-  selection:
-    | {
-        tier?: string;
-        periodMonths?: number;
-        customers?: number | null;
-        topup?: number;
-      }
-    | string;
-  status: string;
-  payment_id?: string | null;
-  created_at: Date | string;
-  paid_at?: Date | string | null;
-  dairy_name?: string | null;
-  phone_number?: string | null;
-}
+/** The fields of a PlanPayment these helpers read (amount in paise; createdAt is always set once saved). */
+export type PaymentRow = Pick<
+  PlanPayment,
+  | 'orderId'
+  | 'amount'
+  | 'selection'
+  | 'status'
+  | 'paymentId'
+  | 'paidAt'
+  | 'createdAt'
+>;
 
 /** An order never paid within this time was abandoned or failed at checkout. */
 export const ABANDON_AFTER_MS = 30 * 60_000;
@@ -35,11 +27,11 @@ export type PaymentStatus = 'paid' | 'pending' | 'failed';
 
 /** Paid, failed or pending status of a plan order. */
 export function paymentStatus(
-  row: Pick<PaymentRow, 'status' | 'created_at'>,
+  row: Pick<PaymentRow, 'status' | 'createdAt'>,
   now = new Date(),
 ): PaymentStatus {
   if (row.status === 'paid') return 'paid';
-  return now.getTime() - new Date(row.created_at).getTime() > ABANDON_AFTER_MS
+  return now.getTime() - row.createdAt!.getTime() > ABANDON_AFTER_MS
     ? 'failed'
     : 'pending';
 }
@@ -50,19 +42,16 @@ const tierName = (tier?: string) =>
 
 /** What a payment bought, in words and fields the app and admin panel show. */
 export function describePayment(row: PaymentRow, now = new Date()) {
-  const sel =
-    typeof row.selection === 'string'
-      ? JSON.parse(row.selection)
-      : row.selection;
-  const amount = Number(row.amount) / 100;
+  const sel = row.selection;
+  const amount = row.amount / 100;
   const status = paymentStatus(row, now);
   const base = {
-    orderId: row.order_id,
-    paymentId: row.payment_id ?? null,
+    orderId: row.orderId,
+    paymentId: row.paymentId ?? null,
     status,
     amount,
-    createdAt: new Date(row.created_at).toISOString(),
-    paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
+    createdAt: row.createdAt!.toISOString(),
+    paidAt: row.paidAt ? row.paidAt.toISOString() : null,
   };
   if (sel?.topup) {
     return {
@@ -80,8 +69,8 @@ export function describePayment(row: PaymentRow, now = new Date()) {
     : Number(sel?.customers ?? 0);
   // A paid plan runs from its payment day (applySelection), so this is the renewal it gave.
   let renewsAt: string | null = null;
-  if (status === 'paid' && row.paid_at) {
-    const r = new Date(row.paid_at);
+  if (status === 'paid' && row.paidAt) {
+    const r = new Date(row.paidAt);
     r.setMonth(r.getMonth() + months);
     renewsAt = r.toISOString();
   }
@@ -112,9 +101,7 @@ export function summarizeRevenue(rows: PaymentRow[]) {
       if (d.periodMonths === 12) yearly += d.amount;
       else monthly += d.amount;
     }
-    const at = new Date(
-      new Date(r.paid_at ?? r.created_at).getTime() + 330 * 60_000,
-    )
+    const at = new Date((r.paidAt ?? r.createdAt!).getTime() + 330 * 60_000)
       .toISOString()
       .slice(0, 7);
     byMonth.set(at, (byMonth.get(at) ?? 0) + d.amount);

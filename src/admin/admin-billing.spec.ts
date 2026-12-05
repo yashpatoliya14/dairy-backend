@@ -9,13 +9,12 @@ import {
 
 const now = new Date('2027-03-15T10:00:00Z');
 const row = (o: Partial<PaymentRow>): PaymentRow => ({
-  order_id: 'o',
-  did: 'd1',
+  orderId: 'o',
   amount: 19900,
   selection: { tier: 'standard', periodMonths: 1, customers: null },
   status: 'paid',
-  created_at: '2027-03-01T10:00:00Z',
-  paid_at: '2027-03-01T10:01:00Z',
+  createdAt: new Date('2027-03-01T10:00:00Z'),
+  paidAt: new Date('2027-03-01T10:01:00Z'),
   ...o,
 });
 
@@ -49,13 +48,13 @@ describe('payment history', () => {
   it('unpaid orders are pending for 30 minutes, then failed', () => {
     expect(
       paymentStatus(
-        { status: 'created', created_at: '2027-03-15T09:50:00Z' },
+        { status: 'created', createdAt: new Date('2027-03-15T09:50:00Z') },
         now,
       ),
     ).toBe('pending');
     expect(
       paymentStatus(
-        { status: 'created', created_at: '2027-03-15T09:00:00Z' },
+        { status: 'created', createdAt: new Date('2027-03-15T09:00:00Z') },
         now,
       ),
     ).toBe('failed');
@@ -63,27 +62,12 @@ describe('payment history', () => {
       describePayment(
         row({
           status: 'created',
-          paid_at: null,
-          created_at: '2027-03-15T09:00:00Z',
+          paidAt: null,
+          createdAt: new Date('2027-03-15T09:00:00Z'),
         }),
         now,
       ).renewsAt,
     ).toBeNull();
-  });
-
-  it('reads selection stored as JSON text', () => {
-    expect(
-      describePayment(
-        row({
-          selection: JSON.stringify({
-            tier: 'custom',
-            periodMonths: 12,
-            customers: 400,
-          }),
-        }),
-        now,
-      ),
-    ).toMatchObject({ tier: 'custom', customers: 400, periodMonths: 12 });
   });
 });
 
@@ -94,10 +78,10 @@ describe('admin revenue', () => {
       row({
         amount: 214900,
         selection: { tier: 'standard', periodMonths: 12 },
-        paid_at: '2027-02-10T10:00:00Z',
+        paidAt: new Date('2027-02-10T10:00:00Z'),
       }),
       row({ amount: 12500, selection: { topup: 500 } }),
-      row({ status: 'created', paid_at: null }),
+      row({ status: 'created', paidAt: null }),
     ]);
     expect(r).toMatchObject({
       total: 2473,

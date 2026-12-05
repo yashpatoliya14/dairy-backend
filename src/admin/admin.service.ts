@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
+import { PlanPayment } from '../entities/plan-payment.entity.js';
 import {
   PLAN_PERIODS,
   TRIAL_QUOTA,
@@ -24,7 +25,6 @@ import {
   describePayment,
   summarizeDairies,
   summarizeRevenue,
-  type PaymentRow,
 } from './admin-billing.js';
 
 /** What an admin can change on a dairy's plan. Every field is optional. */
@@ -61,15 +61,26 @@ const PLAN_FIELDS = (d: PlanFields) => ({
   messagesUsed: d.messagesUsed ?? 0,
 });
 
+/** [from, to) filter for a date column, or undefined when neither is given. */
+const dateRange = (from?: string, to?: string) =>
+  from || to
+    ? {
+        ...(from && { $gte: new Date(from) }),
+        ...(to && { $lt: new Date(to) }),
+      }
+    : undefined;
+
 /** Admin billing reports and plan changes; every change is written to admin_audit. */
 @Injectable()
 export class AdminService {
   constructor(
     @InjectRepository(Distributor)
     private readonly distributors: EntityRepository<Distributor>,
+    @InjectRepository(PlanPayment)
+    private readonly payments: EntityRepository<PlanPayment>,
   ) {}
 
-  /** Raw SQL connection for the reports. */
+  /** Raw SQL connection for admin_audit (no entity: insert-only). */
   private conn() {
     return this.distributors.getEntityManager().getConnection();
   }
@@ -83,12 +94,11 @@ export class AdminService {
 
   /** Revenue (paid orders) in [from, to], plus plan counts and this month's WhatsApp usage. */
   async revenue(from?: string, to?: string) {
-    const rows = await this.conn().execute<PaymentRow[]>(
-      `SELECT order_id, did, amount, selection, status, payment_id, created_at, paid_at FROM plan_payments
-       WHERE status = 'paid' AND (?::timestamptz IS NULL OR paid_at >= ?::timestamptz)
-         AND (?::timestamptz IS NULL OR paid_at < ?::timestamptz)`,
-      [from ?? null, from ?? null, to ?? null, to ?? null],
-    );
+    const paidAt = dateRange(from, to);
+    const rows = await this.payments.find({
+      status: 'paid',
+      ...(paidAt && { paidAt }),
+    });
     const dairies = await this.distributors.findAll();
     const now = new Date();
     const month = new Date(now.getTime() + 330 * 60_000)
@@ -122,30 +132,24 @@ export class AdminService {
   }) {
     const pageSize = Math.min(Math.max(Number(q.pageSize) || 50, 1), 200);
     const page = Math.max(Number(q.page) || 1, 1);
-    const rows = await this.conn().execute<PaymentRow[]>(
-      `SELECT p.order_id, p.did, p.amount, p.selection, p.status, p.payment_id, p.created_at, p.paid_at,
-              d.dairy_name, u.phone_number
-       FROM plan_payments p JOIN distributors d ON d.did = p.did LEFT JOIN users u ON u.uid = d.uid
-       WHERE (?::uuid IS NULL OR p.did = ?::uuid)
-         AND (?::timestamptz IS NULL OR p.created_at >= ?::timestamptz)
-         AND (?::timestamptz IS NULL OR p.created_at < ?::timestamptz)
-       ORDER BY p.created_at DESC`,
-      [
-        q.did ?? null,
-        q.did ?? null,
-        q.from ?? null,
-        q.from ?? null,
-        q.to ?? null,
-        q.to ?? null,
-      ],
+    const createdAt = dateRange(q.from, q.to);
+    const rows = await this.payments.find(
+      {
+        ...(q.did && { distributor: { did: q.did } }),
+        ...(createdAt && { createdAt }),
+      },
+      {
+        populate: ['distributor.user'],
+        orderBy: { createdAt: 'desc' },
+      },
     );
     const now = new Date();
     const items = rows
       .map((r) => ({
         ...describePayment(r, now),
-        did: r.did,
-        dairyName: r.dairy_name ?? '',
-        phone: r.phone_number ?? '',
+        did: r.distributor.did,
+        dairyName: r.distributor.dairyName ?? '',
+        phone: r.distributor.user?.phoneNumber ?? '',
       }))
       .filter((p) => !q.status || p.status === q.status);
     return {

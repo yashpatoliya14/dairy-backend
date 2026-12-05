@@ -15,7 +15,7 @@ function setup(d: any = { createdAt: new Date('2026-01-01') }) {
     findAll: vi.fn(async () => [{ did: 'd1', plan: d }]),
     getEntityManager: () => ({ flush, getConnection: () => ({ execute }) }),
   };
-  return { service: new AdminService(repo as any), d, audit, flush };
+  return { service: new AdminService(repo as any, {} as any), d, audit, flush };
 }
 
 describe('AdminService', () => {
@@ -104,5 +104,37 @@ describe('AdminService', () => {
       service.changeQuota('a', 'd1', { addMessages: 0 }),
     ).rejects.toThrow(/addMessages/);
     expect(audit.map((r) => r[2])).toEqual(['quota', 'quota']);
+  });
+
+  it('lists purchases with the dairy name and phone, filtered by dairy and date', async () => {
+    const find = vi.fn(async () => [
+      {
+        orderId: 'o1',
+        amount: 10000,
+        selection: { topup: 400 },
+        status: 'paid',
+        createdAt: new Date(),
+        paidAt: new Date(),
+        distributor: {
+          did: 'd1',
+          dairyName: 'Shree',
+          user: { phoneNumber: '99' },
+        },
+      },
+    ]);
+    const service = new AdminService({} as any, { find } as any);
+    const res = await service.planPayments({ did: 'd1', from: '2027-03-01' });
+    expect((find.mock.calls[0] as any[])[0]).toEqual({
+      distributor: { did: 'd1' },
+      createdAt: { $gte: new Date('2027-03-01') },
+    });
+    expect(res.items[0]).toMatchObject({
+      orderId: 'o1',
+      type: 'topup',
+      amount: 100,
+      did: 'd1',
+      dairyName: 'Shree',
+      phone: '99',
+    });
   });
 });
