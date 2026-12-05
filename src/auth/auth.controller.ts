@@ -12,16 +12,15 @@ import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { AdminAuthGuard } from './admin-auth.guard.js';
 import type { AuthenticatedUser } from './auth.types.js';
-import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginDto,
-  ResendVerificationDto,
-  ResetPasswordDto,
-  SignupDto,
-  UpdateProfileDto,
-  VerifyEmailDto,
-} from './dto/auth.dto.js';
+import { Limits, RateLimit } from '../common/rate-limit.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { LoginDto } from './dto/login.dto.js';
+import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { SignupDto } from './dto/signup.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { VerifyEmailDto } from './dto/verify-email.dto.js';
 
 @Controller('auth')
 export class AuthController {

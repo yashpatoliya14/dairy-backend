@@ -13,16 +13,14 @@ import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
 import { User, UserRole } from '../entities/user.entity.js';
-import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginDto,
-  ResendVerificationDto,
-  ResetPasswordDto,
-  SignupDto,
-  UpdateProfileDto,
-  VerifyEmailDto,
-} from './dto/auth.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { LoginDto } from './dto/login.dto.js';
+import { ResendVerificationDto } from './dto/resend-verification.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { SignupDto } from './dto/signup.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { MailService } from './mail.service.js';
 import { createHash, randomInt } from 'node:crypto';
 import {
