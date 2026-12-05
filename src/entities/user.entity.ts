@@ -12,6 +12,8 @@ export enum UserRole {
   SUPER_ADMIN = 'super_admin',
 }
 
+/** A login account: distributor or admin.
+ */
 @Entity({ tableName: 'users' })
 export class User {
   @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })
@@ -81,7 +83,11 @@ export class User {
   @Property({ type: 'boolean', fieldName: 'is_active', default: true })
   isActive = true;
 
-  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  @Property({
+    type: 'datetime',
+    fieldName: 'created_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+  })
   createdAt?: Date = new Date();
 
   @Property({

@@ -10,6 +10,8 @@ import { Customer } from './customer.entity.js';
 import { Distributor } from './distributor.entity.js';
 import { User } from './user.entity.js';
 
+/** Milk given to a customer on one day (morning and evening).
+ */
 @Entity({ tableName: 'milk_entries' })
 @Unique({ properties: ['customer', 'entryDate'] })
 @Index({ properties: ['distributor', 'entryDate'] })
@@ -39,7 +41,11 @@ export class MilkEntry {
   @Property({ type: 'decimal', precision: 12, scale: 2 })
   total!: number;
 
-  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  @Property({
+    type: 'datetime',
+    fieldName: 'created_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+  })
   createdAt?: Date = new Date();
 
   @Property({

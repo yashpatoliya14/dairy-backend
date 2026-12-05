@@ -1,4 +1,5 @@
-﻿import { Module } from '@nestjs/common';
+﻿// WhatsApp module: Cloud API client, message logs and webhook.
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { AuthModule } from '../auth/auth.module.js';
@@ -11,6 +12,8 @@ import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
 import { User } from '../entities/user.entity.js';
 
+/** WhatsApp Cloud API sends, message logs and the webhook.
+ */
 @Module({
   imports: [
     ConfigModule,

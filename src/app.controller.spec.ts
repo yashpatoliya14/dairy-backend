@@ -26,14 +26,21 @@ describe('AppController', () => {
       expect(res.latestVersion).toBe(AppService.LIVE.version);
       expect(res.downloadUrl).toContain(AppService.LIVE.apk);
       expect(res.downloadUrl).toContain('_Update.apk');
-      const current = appController.getAppVersion(AppService.LIVE.version, String(AppService.LIVE.build));
+      const current = appController.getAppVersion(
+        AppService.LIVE.version,
+        String(AppService.LIVE.build),
+      );
       expect(current.isUpdateAvailable).toBe(false);
       // A newer Play Store build is never told to "update" to the older live APK.
-      expect(appController.getAppVersion('1.1.29', '91').isUpdateAvailable).toBe(false);
+      expect(
+        appController.getAppVersion('1.1.29', '91').isUpdateAvailable,
+      ).toBe(false);
     });
 
     it('dev server offers the newest Dev build', () => {
-      const config = { get: (k: string) => (k === 'APP_ENV' ? 'development' : undefined) };
+      const config = {
+        get: (k: string) => (k === 'APP_ENV' ? 'development' : undefined),
+      };
       const dev = new AppController(new AppService(config as any));
       const res = dev.getAppVersion('1.1.30', '92');
       expect(res.isUpdateAvailable).toBe(true);

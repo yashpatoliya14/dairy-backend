@@ -25,7 +25,10 @@ export function isValidCustomerPhone(input: unknown): boolean {
   if (digits.length < 10 || digits.length > 15) return false;
 
   // Specific check for India (+91 or starts with 91 followed by 10 digits)
-  if (clean.startsWith('+91') || (clean.startsWith('91') && digits.length >= 12)) {
+  if (
+    clean.startsWith('+91') ||
+    (clean.startsWith('91') && digits.length >= 12)
+  ) {
     const after91 = digits.startsWith('91') ? digits.substring(2) : digits;
     if (after91.length !== 10) return false;
     return /^[6-9]\d{9}$/.test(after91);
@@ -51,6 +54,8 @@ export function isValidCustomerPhone(input: unknown): boolean {
   return !digits.startsWith('0');
 }
 
+/** Validation decorator: an optional, valid customer phone number.
+ */
 export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
   return function (object: Object, propertyName: string) {
     registerDecorator({
@@ -63,6 +68,8 @@ export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
         ...validationOptions,
       },
       validator: {
+        /** Empty is allowed; otherwise it must be a valid phone number.
+         */
         validate(value: any, _args: ValidationArguments) {
           return isValidCustomerPhone(value);
         },
@@ -70,4 +77,3 @@ export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
     });
   };
 }
-

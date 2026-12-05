@@ -1,19 +1,23 @@
 import { Controller, Get, Query, Res } from '@nestjs/common';
-import {
-  AppService,
-} from './app.service.js';
+import { AppService } from './app.service.js';
 import type { AppVersionCheckResult } from './app.service.js';
 import type { Response as ExpressResponse } from 'express';
 
+/** Health check and app update endpoints.
+ */
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
+  /** GET /: health check.
+   */
   @Get()
   getHello(): string {
     return this.appService.getHello();
   }
 
+  /** GET /app/version: tells the app whether it must update.
+   */
   @Get('app/version')
   getAppVersion(
     @Query('currentVersion') currentVersion?: string,
@@ -24,6 +28,8 @@ export class AppController {
     return this.appService.checkVersion(currentVersion, buildNum);
   }
 
+  /** GET /app/download-latest: serves a local APK, or redirects to the release download.
+   */
   @Get('app/download-latest')
   downloadLatestApk(@Res() res: ExpressResponse): void {
     const apkPath = this.appService.findLocalApkPath();

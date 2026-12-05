@@ -1,5 +1,6 @@
 /** Keys whose values never go to the logs. */
-const SECRET_KEYS = /^(password|currentPassword|newPassword|code|otp|token|accessToken|apiKey|razorpay_signature|signature|image|images|secret)$/i;
+const SECRET_KEYS =
+  /^(password|currentPassword|newPassword|code|otp|token|accessToken|apiKey|razorpay_signature|signature|image|images|secret)$/i;
 const PHONE_KEYS = /phone|mobile|^to$|^from$|recipient/i;
 
 /** "9876543210" -> "******3210"; also masks phone-like digit runs inside text. */
@@ -14,17 +15,32 @@ export function maskPhone(v: string): string {
 export function redactForLog(value: unknown, key = '', depth = 0): unknown {
   if (key && SECRET_KEYS.test(key)) return '[REDACTED]';
   if (typeof value === 'string') {
-    const masked = PHONE_KEYS.test(key) || /\d{10}/.test(value) ? maskPhone(value) : value;
-    return masked.length > 200 ? `${masked.slice(0, 80)}…(${masked.length} chars)` : masked;
+    const masked =
+      PHONE_KEYS.test(key) || /\d{10}/.test(value) ? maskPhone(value) : value;
+    return masked.length > 200
+      ? `${masked.slice(0, 80)}…(${masked.length} chars)`
+      : masked;
   }
-  if (typeof value === 'number' && PHONE_KEYS.test(key) && String(value).length >= 10) return maskPhone(String(value));
+  if (
+    typeof value === 'number' &&
+    PHONE_KEYS.test(key) &&
+    String(value).length >= 10
+  )
+    return maskPhone(String(value));
   if (!value || typeof value !== 'object') return value;
   if (depth > 4) return '[…]';
   if (Array.isArray(value)) {
-    const items = value.slice(0, 20).map((v) => redactForLog(v, key, depth + 1));
+    const items = value
+      .slice(0, 20)
+      .map((v) => redactForLog(v, key, depth + 1));
     return value.length > 20 ? [...items, `…(${value.length} items)`] : items;
   }
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, redactForLog(v, k, depth + 1)]));
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+      k,
+      redactForLog(v, k, depth + 1),
+    ]),
+  );
 }
 
 /** "ramesh.patel@gmail.com" -> "ra***@gmail.com" */

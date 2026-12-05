@@ -14,6 +14,8 @@ export enum NotificationChannel {
   WHATSAPP = 'whatsapp',
 }
 
+/** A dairy's customer, with default liters and price.
+ */
 @Entity({ tableName: 'customers' })
 @Unique({ properties: ['distributor', 'uniqueNumber'] })
 export class Customer {
@@ -51,7 +53,11 @@ export class Customer {
   @Property({ type: 'boolean', fieldName: 'is_active', default: true })
   isActive = true;
 
-  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  @Property({
+    type: 'datetime',
+    fieldName: 'created_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+  })
   createdAt?: Date = new Date();
 
   @Property({

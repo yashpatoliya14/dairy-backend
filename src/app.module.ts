@@ -1,3 +1,4 @@
+// Root Nest module: wires config, the database and all feature modules.
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
@@ -21,6 +22,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 
+/** Root module: config, database and every feature module.
+ */
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -32,7 +35,16 @@ import { PaymentsModule } from './payments/payments.module.js';
       useFactory: (configService: ConfigService) => ({
         clientUrl: configService.getOrThrow<string>('DATABASE_URL'),
         schema: 'public',
-        entities: [User, Distributor, Customer, Settings, MilkEntry, MessageLog, PaymentEntry, DistributorPlan],
+        entities: [
+          User,
+          Distributor,
+          Customer,
+          Settings,
+          MilkEntry,
+          MessageLog,
+          PaymentEntry,
+          DistributorPlan,
+        ],
         driverOptions: {
           ssl: { rejectUnauthorized: false },
         },

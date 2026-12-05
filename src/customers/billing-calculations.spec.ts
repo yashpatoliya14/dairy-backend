@@ -276,9 +276,7 @@ describe('Central Billing Calculation & Accounting Rules', () => {
     // Delete Oct bill completely:
     // Entire 600 payment becomes advance. Nov bill of 200 consumes 200 advance -> Net advance remaining = 400!
     const deletedBillLedger = calculateCustomerLedger({
-      entries: [
-        { entryDate: '2026-11-10', liters: 5, price: 40, total: 200 },
-      ],
+      entries: [{ entryDate: '2026-11-10', liters: 5, price: 40, total: 200 }],
       payments: [{ year: 2026, month: 10, receivedAmount: 600 }],
       targetYear: 2026,
       targetMonth: 11,
@@ -395,12 +393,26 @@ describe('Central Billing Calculation & Accounting Rules', () => {
 
   // The customer page shows exactly these carry-forward flows
   describe('month-to-month carry forward', () => {
-    const bill = (date: string, total: number) => ({ entryDate: date, liters: 0, price: 0, total });
-    const paid = (month: number, amount: number) => ({ year: 2026, month, receivedAmount: amount });
+    const bill = (date: string, total: number) => ({
+      entryDate: date,
+      liters: 0,
+      price: 0,
+      total,
+    });
+    const paid = (month: number, amount: number) => ({
+      year: 2026,
+      month,
+      receivedAmount: amount,
+    });
 
     it('overpayment becomes advance used in the next month', () => {
       // Nov bill 3000, paid 5000 -> 2000 advance; Dec bill 3000 -> 1000 due
-      const nov = calculateCustomerLedger({ entries: [bill('2026-11-10', 3000)], payments: [paid(11, 5000)], targetYear: 2026, targetMonth: 11 });
+      const nov = calculateCustomerLedger({
+        entries: [bill('2026-11-10', 3000)],
+        payments: [paid(11, 5000)],
+        targetYear: 2026,
+        targetMonth: 11,
+      });
       expect(nov.netAdvance).toBe(2000);
       expect(nov.netBalanceDue).toBe(0);
       const dec = calculateCustomerLedger({
@@ -415,9 +427,19 @@ describe('Central Billing Calculation & Accounting Rules', () => {
 
     it('underpayment is carried as due into the next month', () => {
       // Nov bill 3000, paid 2000 -> 1000 due shows as previous due in Dec
-      const nov = calculateCustomerLedger({ entries: [bill('2026-11-10', 3000)], payments: [paid(11, 2000)], targetYear: 2026, targetMonth: 11 });
+      const nov = calculateCustomerLedger({
+        entries: [bill('2026-11-10', 3000)],
+        payments: [paid(11, 2000)],
+        targetYear: 2026,
+        targetMonth: 11,
+      });
       expect(nov.netBalanceDue).toBe(1000);
-      const dec = calculateCustomerLedger({ entries: [bill('2026-11-10', 3000)], payments: [paid(11, 2000)], targetYear: 2026, targetMonth: 12 });
+      const dec = calculateCustomerLedger({
+        entries: [bill('2026-11-10', 3000)],
+        payments: [paid(11, 2000)],
+        targetYear: 2026,
+        targetMonth: 12,
+      });
       expect(dec.grossPastDue).toBe(1000);
       expect(dec.netBalanceDue).toBe(1000);
     });
@@ -425,12 +447,22 @@ describe('Central Billing Calculation & Accounting Rules', () => {
     it('payment clears the older month first', () => {
       // Oct due 1000 + Nov bill 3000
       const entries = [bill('2026-10-10', 1000), bill('2026-11-10', 3000)];
-      const partial = calculateCustomerLedger({ entries, payments: [paid(11, 3000)], targetYear: 2026, targetMonth: 11 });
+      const partial = calculateCustomerLedger({
+        entries,
+        payments: [paid(11, 3000)],
+        targetYear: 2026,
+        targetMonth: 11,
+      });
       expect(partial.grossPastDue).toBe(1000);
       expect(partial.pastMonthsDue).toBe(0); // Oct filled first
       expect(partial.thisMonthDue).toBe(1000); // 1000 left on Nov
       expect(partial.netBalanceDue).toBe(1000);
-      const full = calculateCustomerLedger({ entries, payments: [paid(11, 4000)], targetYear: 2026, targetMonth: 11 });
+      const full = calculateCustomerLedger({
+        entries,
+        payments: [paid(11, 4000)],
+        targetYear: 2026,
+        targetMonth: 11,
+      });
       expect(full.netBalanceDue).toBe(0);
       expect(full.netAdvance).toBe(0); // settled
     });

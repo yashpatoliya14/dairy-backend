@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import axios from 'axios';
 
+/** Sends verification and reset codes by email (Brevo, Resend or SMTP).
+ */
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -51,14 +53,16 @@ export class MailService {
     }
   }
 
+  /** True if at least one email provider is set up.
+   */
   isConfigured(): boolean {
     return Boolean(
-      this.resendApiKey ||
-      this.brevoApiKey ||
-      (this.transporter && this.from)
+      this.resendApiKey || this.brevoApiKey || (this.transporter && this.from),
     );
   }
 
+  /** Emails a verification or password reset code.
+   */
   async sendCode(
     email: string,
     code: string,
@@ -85,9 +89,11 @@ export class MailService {
         <h2 style="color: #0f172a; font-size: 18px; font-weight: 700; margin-bottom: 4px;">${heading}</h2>
         <p style="color: #166534; font-size: 14px; font-weight: 600; margin-bottom: 16px;">${guHeading}</p>
         <p style="color: #475569; font-size: 14px; margin-bottom: 20px; line-height: 1.5;">
-          ${isVerify 
-            ? 'Use the verification code below to verify your email address and activate your Dairy Desk account. This code is valid for 15 minutes.' 
-            : 'We received a request to reset your password. Use the verification code below to proceed. This code is valid for 15 minutes.'}
+          ${
+            isVerify
+              ? 'Use the verification code below to verify your email address and activate your Dairy Desk account. This code is valid for 15 minutes.'
+              : 'We received a request to reset your password. Use the verification code below to proceed. This code is valid for 15 minutes.'
+          }
         </p>
         <div style="background-color: #f0fdf4; border: 2px dashed #86efac; border-radius: 10px; padding: 18px; text-align: center; margin-bottom: 20px;">
           <span style="font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #166534; font-family: monospace;">${code}</span>
@@ -100,7 +106,9 @@ export class MailService {
 
     // The code is a password: only the test server logs it (for testing without email).
     const devServer = this.config.get<string>('APP_ENV') === 'development';
-    this.logger.log(`[AUTH] Generated ${purpose} code for ${maskEmail(email)}${devServer ? `: ${code}` : ''}`);
+    this.logger.log(
+      `[AUTH] Generated ${purpose} code for ${maskEmail(email)}${devServer ? `: ${code}` : ''}`,
+    );
 
     // Try 1: Resend HTTP API (Port 443)
     if (this.resendApiKey) {
@@ -122,10 +130,14 @@ export class MailService {
             timeout: 10000,
           },
         );
-        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via Resend HTTP API`);
+        this.logger.log(
+          `Sent ${purpose} email to ${maskEmail(email)} via Resend HTTP API`,
+        );
         return;
       } catch (err: any) {
-        this.logger.warn(`Resend HTTP API failed: ${err?.response?.data?.message || err?.message}`);
+        this.logger.warn(
+          `Resend HTTP API failed: ${err?.response?.data?.message || err?.message}`,
+        );
         // Fall through to SMTP if configured
       }
     }
@@ -153,10 +165,14 @@ export class MailService {
             timeout: 10000,
           },
         );
-        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via Brevo HTTP API (status: ${response.status})`);
+        this.logger.log(
+          `Sent ${purpose} email to ${maskEmail(email)} via Brevo HTTP API (status: ${response.status})`,
+        );
         return;
       } catch (err: any) {
-        this.logger.warn(`Brevo HTTP API failed: ${err?.response?.data?.message || err?.message}`);
+        this.logger.warn(
+          `Brevo HTTP API failed: ${err?.response?.data?.message || err?.message}`,
+        );
         // Avoid hanging on blocked SMTP ports in cloud environments
         return;
       }
@@ -172,7 +188,9 @@ export class MailService {
           text,
           html,
         });
-        this.logger.log(`Sent ${purpose} email to ${maskEmail(email)} via SMTP`);
+        this.logger.log(
+          `Sent ${purpose} email to ${maskEmail(email)} via SMTP`,
+        );
         return;
       } catch (err: any) {
         this.logger.error(

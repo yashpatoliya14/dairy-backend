@@ -1,4 +1,5 @@
-﻿import {
+﻿// Guard for signed-in distributor routes.
+import {
   CanActivate,
   ExecutionContext,
   Injectable,
@@ -14,6 +15,8 @@ import { Distributor } from '../entities/distributor.entity.js';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
+/** Allows only signed-in, active distributors.
+ */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -24,6 +27,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly distributors?: EntityRepository<Distributor>,
   ) {}
 
+  /** Checks the JWT and puts the user on the request.
+   */
   canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers.authorization;
@@ -48,6 +53,8 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
+  /** True if the account is still active.
+   */
   private async validateActive(payload: AuthenticatedUser): Promise<boolean> {
     const user = await this.users!.findOne({ uid: payload.sub });
     if (!user || user.isActive === false) {
@@ -58,7 +65,9 @@ export class JwtAuthGuard implements CanActivate {
 
     if (this.distributors) {
       if (payload.did) {
-        const distributor = await this.distributors.findOne({ did: payload.did });
+        const distributor = await this.distributors.findOne({
+          did: payload.did,
+        });
         if (!distributor || distributor.isActive === false) {
           throw new UnauthorizedException(
             'Your distributor account has been deactivated. Please contact support.',

@@ -1,3 +1,4 @@
+// WhatsApp Cloud API client, bill messages and message logs.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { maskPhone } from '../utils/redact.js';
 import {
@@ -9,9 +10,16 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
-import { calculateEntryTotal, roundToCurrency } from '../utils/billing.utils.js';
+import {
+  calculateEntryTotal,
+  roundToCurrency,
+} from '../utils/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
-import { istDayOf, planBlockReason, planSummary } from '../distributors/plan.js';
+import {
+  istDayOf,
+  planBlockReason,
+  planSummary,
+} from '../distributors/plan.js';
 import { BillDay, BillLang, localizedBillTemplate } from './bill-templates.js';
 
 export interface DailyMilkDeliveryParamsInput {
@@ -42,12 +50,10 @@ export function buildDailyMilkDeliveryParameters(
   const todayAmount = roundToCurrency(
     input.todayAmount ?? calculateEntryTotal(input.liters, input.ratePerLiter),
   );
-  const monthToDateBill = roundToCurrency(
-    input.monthToDateBill ?? todayAmount,
-  );
+  const monthToDateBill = roundToCurrency(input.monthToDateBill ?? todayAmount);
   const previousDue = roundToCurrency(Math.max(0, input.previousDue ?? 0));
   const totalPayable = roundToCurrency(
-    input.totalPayable ?? (monthToDateBill + previousDue),
+    input.totalPayable ?? monthToDateBill + previousDue,
   );
   const contactInfo = input.distributorPhone
     ? `${input.distributorName} (${input.distributorPhone})`
@@ -77,12 +83,10 @@ export function buildDailyMilkDeliveryTextMessage(
   const todayAmount = roundToCurrency(
     input.todayAmount ?? calculateEntryTotal(input.liters, input.ratePerLiter),
   );
-  const monthToDateBill = roundToCurrency(
-    input.monthToDateBill ?? todayAmount,
-  );
+  const monthToDateBill = roundToCurrency(input.monthToDateBill ?? todayAmount);
   const previousDue = roundToCurrency(Math.max(0, input.previousDue ?? 0));
   const totalPayable = roundToCurrency(
-    input.totalPayable ?? (monthToDateBill + previousDue),
+    input.totalPayable ?? monthToDateBill + previousDue,
   );
 
   return (
@@ -101,7 +105,9 @@ export function buildDailyMilkDeliveryTextMessage(
     `━━━━━━━━━━━━━━━━━━━━\n\n` +
     `📞 *Dairy Owner Contact:*\n` +
     `• Name: ${input.distributorName}\n` +
-    (input.distributorPhone ? `• Contact: ${input.distributorPhone}\n\n` : `\n`) +
+    (input.distributorPhone
+      ? `• Contact: ${input.distributorPhone}\n\n`
+      : `\n`) +
     `Thank you for choosing our dairy service! 🥛`
   );
 }
@@ -219,7 +225,8 @@ export interface BulkMessageJob {
   ineligibleCount: number;
   sentCount: number;
   failedCount: number;
-  status: 'queued' | 'processing' | 'completed' | 'failed' | 'partially_completed';
+  status:
+    'queued' | 'processing' | 'completed' | 'failed' | 'partially_completed';
   startedAt: string;
   completedAt?: string;
   results: Array<{
@@ -230,6 +237,8 @@ export interface BulkMessageJob {
   }>;
 }
 
+/** Talks to Meta's WhatsApp Cloud API and keeps the message logs.
+ */
 @Injectable()
 export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
@@ -269,6 +278,8 @@ export class WhatsAppService {
     });
   }
 
+  /** Sends a customer today's milk entry.
+   */
   async sendMilkEntryMessage(input: {
     phoneNumber: string;
     customerName: string;
@@ -286,6 +297,8 @@ export class WhatsAppService {
     });
   }
 
+  /** Sends a plain text message.
+   */
   async sendTextMessage(
     dto: SendTextMessageDto,
   ): Promise<{ messageId: string }> {
@@ -299,6 +312,8 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
+  /** Sends an approved template with its parameters.
+   */
   async sendTemplateMessage(
     dto: SendTemplateMessageDto,
   ): Promise<{ messageId: string }> {
@@ -332,6 +347,8 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
+  /** Sends one template to many numbers and reports each result.
+   */
   async sendBulkTemplateMessages(
     customers: Array<{ phone: string; name: string }>,
     templateName: string,
@@ -376,20 +393,14 @@ export class WhatsAppService {
    * Send a bill using the approved Meta template by default; free-form text is
    * reserved for callers that explicitly opt in during the 24-hour window.
    */
-  async sendBillMessage(
-    dto: SendBillMessageDto,
-  ): Promise<SendBillResult> {
+  async sendBillMessage(dto: SendBillMessageDto): Promise<SendBillResult> {
     const isMonthly = dto.type === 'monthly';
     const liters = isMonthly
       ? Number(dto.totalLiters ?? dto.liters ?? 0)
       : Number(dto.liters ?? 0);
     const rate = Number(dto.ratePerLiter ?? 0);
     const amount = isMonthly
-      ? Number(
-          dto.monthlyAmount ??
-            dto.totalAmount ??
-            liters * rate,
-        )
+      ? Number(dto.monthlyAmount ?? dto.totalAmount ?? liters * rate)
       : Number(dto.totalAmount ?? liters * rate);
     const previousDue = Number(dto.previousDue ?? 0);
     const advanceCredit = Number(dto.advanceCredit ?? 0);
@@ -399,7 +410,9 @@ export class WhatsAppService {
     // Exact financial settlement: (current month bill + past overdue) - (advance credit + payment received)
     const grossPayable = roundToCurrency(amount + previousDue);
     const totalCredits = roundToCurrency(advanceCredit + paidAmount);
-    const defaultMonthlyPayable = roundToCurrency(Math.max(0, grossPayable - totalCredits));
+    const defaultMonthlyPayable = roundToCurrency(
+      Math.max(0, grossPayable - totalCredits),
+    );
 
     const totalPayable = isMonthly
       ? Number(dto.netPayable ?? defaultMonthlyPayable)
@@ -412,7 +425,9 @@ export class WhatsAppService {
         month: 'short',
         year: 'numeric',
       });
-    const sessionSuffix = dto.deliverySession ? ` (${dto.deliverySession})` : '';
+    const sessionSuffix = dto.deliverySession
+      ? ` (${dto.deliverySession})`
+      : '';
     const distributorName =
       dto.distributorName ??
       this.config.get<string>('WHATSAPP_DISTRIBUTOR_NAME') ??
@@ -433,9 +448,15 @@ export class WhatsAppService {
         `• Rate per Liter: ₹${rate.toFixed(2)}/L\n\n` +
         `💰 *BILL BREAKDOWN:*\n` +
         `• Monthly Milk Bill: ₹${amount.toFixed(2)}\n` +
-        (previousDue > 0 ? `• Past Overdue: +₹${previousDue.toFixed(2)}\n` : '') +
-        (advanceCredit > 0 ? `• Advance Credit: -₹${advanceCredit.toFixed(2)}\n` : '') +
-        (paidAmount > 0 ? `• Amount Received: -₹${paidAmount.toFixed(2)}\n` : '') +
+        (previousDue > 0
+          ? `• Past Overdue: +₹${previousDue.toFixed(2)}\n`
+          : '') +
+        (advanceCredit > 0
+          ? `• Advance Credit: -₹${advanceCredit.toFixed(2)}\n`
+          : '') +
+        (paidAmount > 0
+          ? `• Amount Received: -₹${paidAmount.toFixed(2)}\n`
+          : '') +
         `━━━━━━━━━━━━━━━━━━━━\n` +
         `⭐ *NET TOTAL PAYABLE: ₹${totalPayable.toFixed(2)}${totalPayable === 0 ? ' (Fully Settled)' : ''}*\n` +
         `━━━━━━━━━━━━━━━━━━━━\n\n` +
@@ -465,8 +486,8 @@ export class WhatsAppService {
     if (dto.useTemplate !== false) {
       const templateName = isMonthly
         ? (dto.templateName ??
-           this.config.get<string>('WHATSAPP_MONTHLY_TEMPLATE_NAME') ??
-           'monthly_milk_bill_settlement')
+          this.config.get<string>('WHATSAPP_MONTHLY_TEMPLATE_NAME') ??
+          'monthly_milk_bill_settlement')
         : 'daily_milk_delivery_update'; // Consolidated single approved daily template
 
       let languageCode =
@@ -568,14 +589,19 @@ export class WhatsAppService {
    * from the account, not the request. Daily and monthly fall back to the older approved English
    * templates when Meta rejects the new one (e.g. still pending approval).
    */
-  async sendLocalizedBill(userId: string, dto: SendBillMessageDto): Promise<SendBillResult> {
+  async sendLocalizedBill(
+    userId: string,
+    dto: SendBillMessageDto,
+  ): Promise<SendBillResult> {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
     const distributor = await this.distributors.findOne({ user });
     if (!distributor) throw new NotFoundException('Distributor not found');
 
     const kind = dto.type ?? 'daily';
-    const owner = (user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`).trim();
+    const owner = (
+      user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`
+    ).trim();
     const dairyName = distributor.dairyName?.trim() || owner || 'Dairy';
     const distributorPhone = user.phoneNumber?.trim() || '-';
     const monthly = kind === 'monthly';
@@ -586,14 +612,20 @@ export class WhatsAppService {
       dairyName,
       distributorName: owner || dairyName,
       distributorPhone,
-      date: (monthly ? dto.monthName : kind === 'daily' ? dto.date : dto.periodFrom) ?? '-',
+      date:
+        (monthly
+          ? dto.monthName
+          : kind === 'daily'
+            ? dto.date
+            : dto.periodFrom) ?? '-',
       periodTo: dto.periodTo,
       days: dto.days,
       liters: Number((monthly ? dto.totalLiters : dto.liters) ?? 0),
       rate: Number(dto.ratePerLiter ?? 0),
       amount: Number((monthly ? dto.monthlyAmount : dto.totalAmount) ?? 0),
       // Opening due minus opening advance; this month's payment is already out of netPayable.
-      previousDue: Number(dto.previousDue ?? 0) - Number(dto.advanceCredit ?? 0),
+      previousDue:
+        Number(dto.previousDue ?? 0) - Number(dto.advanceCredit ?? 0),
       totalDue: Number(dto.netPayable ?? 0),
     });
     const to = this.normalizePhoneNumber(dto.to);
@@ -605,10 +637,17 @@ export class WhatsAppService {
         languageCode: tpl.languageCode,
         bodyParameters: tpl.params,
       });
-      return { status: 'SubmittedToProvider', messageId, recipient: this.maskPhoneNumber(to), formattedMessage: tpl.params.join(' | ') };
+      return {
+        status: 'SubmittedToProvider',
+        messageId,
+        recipient: this.maskPhoneNumber(to),
+        formattedMessage: tpl.params.join(' | '),
+      };
     } catch (error) {
       if (kind !== 'daily' && kind !== 'monthly') throw error;
-      this.logger.warn(`Template ${tpl.name} failed (${this.errorMessage(error)}); using the approved English template`);
+      this.logger.warn(
+        `Template ${tpl.name} failed (${this.errorMessage(error)}); using the approved English template`,
+      );
       return this.sendBillMessage({
         ...dto,
         type: kind,
@@ -621,6 +660,8 @@ export class WhatsAppService {
     }
   }
 
+  /** Sends an image by URL.
+   */
   async sendImageMessage(
     to: string,
     imageUrl: string,
@@ -636,6 +677,8 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
+  /** Sends a document (e.g. a PDF bill) by URL.
+   */
   async sendDocumentMessage(
     to: string,
     documentUrl: string,
@@ -656,6 +699,8 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
+  /** Admin debug: reads any Graph API object by id.
+   */
   async inspectNode(id: string): Promise<unknown> {
     try {
       const res = await this.httpClient.get(`/${id}`);
@@ -665,6 +710,8 @@ export class WhatsAppService {
     }
   }
 
+  /** Admin: the business account's message templates.
+   */
   async listTemplates(): Promise<unknown[]> {
     const wabaId = this.requiredConfig('WHATSAPP_BUSINESS_ACCOUNT_ID');
     try {
@@ -677,7 +724,13 @@ export class WhatsAppService {
     }
   }
 
-  async createBillTemplate(): Promise<{ id: string; status: string; category: string }> {
+  /** Admin: submits the bill template to Meta for approval.
+   */
+  async createBillTemplate(): Promise<{
+    id: string;
+    status: string;
+    category: string;
+  }> {
     const wabaId = this.requiredConfig('WHATSAPP_BUSINESS_ACCOUNT_ID');
     const templateName =
       this.config.get<string>('WHATSAPP_MILK_BILL_TEMPLATE_NAME') ??
@@ -715,6 +768,8 @@ export class WhatsAppService {
     }
   }
 
+  /** Admin: checks the WhatsApp config, phone number and templates.
+   */
   async getDiagnostics(): Promise<Record<string, unknown>> {
     const wabaId = this.requiredConfig('WHATSAPP_BUSINESS_ACCOUNT_ID');
     const phoneNumberId = this.requiredConfig('WHATSAPP_PHONE_NUMBER_ID');
@@ -745,9 +800,9 @@ export class WhatsAppService {
     }
 
     try {
-      const templatesRes = await this.httpClient.get<{ data?: Array<{ name?: string; status?: string; language?: string }> }>(
-        `/${wabaId}/message_templates?limit=100`,
-      );
+      const templatesRes = await this.httpClient.get<{
+        data?: Array<{ name?: string; status?: string; language?: string }>;
+      }>(`/${wabaId}/message_templates?limit=100`);
       const templates = templatesRes.data?.data ?? [];
       result.templates = templates;
       const found = templates.find((t) => t.name === configuredBillTemplate);
@@ -760,6 +815,8 @@ export class WhatsAppService {
     return result;
   }
 
+  /** Marks an incoming message as read.
+   */
   async markMessageAsRead(messageId: string): Promise<void> {
     await this.postMessage({
       messaging_product: 'whatsapp',
@@ -768,6 +825,8 @@ export class WhatsAppService {
     });
   }
 
+  /** Returns the challenge if Meta's verify token matches, else null.
+   */
   verifyWebhook(mode: string, token: string, challenge: string): string | null {
     const verifyToken = this.config.get<string>(
       'WHATSAPP_WEBHOOK_VERIFY_TOKEN',
@@ -783,23 +842,32 @@ export class WhatsAppService {
    * Meta signs each webhook with the app secret (X-Hub-Signature-256: sha256=<hex HMAC of the raw body>).
    * Without WHATSAPP_APP_SECRET configured the check is skipped (and a warning logged once).
    */
-  webhookSignatureOk(rawBody: Buffer | undefined, header: string | undefined): boolean {
+  webhookSignatureOk(
+    rawBody: Buffer | undefined,
+    header: string | undefined,
+  ): boolean {
     const secret = this.config.get<string>('WHATSAPP_APP_SECRET')?.trim();
     if (!secret) {
       if (!this.warnedNoAppSecret) {
         this.warnedNoAppSecret = true;
-        this.logger.warn('WHATSAPP_APP_SECRET is not set: WhatsApp webhook signatures are not checked');
+        this.logger.warn(
+          'WHATSAPP_APP_SECRET is not set: WhatsApp webhook signatures are not checked',
+        );
       }
       return true;
     }
     if (!rawBody || !header?.startsWith('sha256=')) return false;
-    const expected = Buffer.from(createHmac('sha256', secret).update(rawBody).digest('hex'));
+    const expected = Buffer.from(
+      createHmac('sha256', secret).update(rawBody).digest('hex'),
+    );
     const got = Buffer.from(header.slice('sha256='.length));
     return expected.length === got.length && timingSafeEqual(expected, got);
   }
 
   private warnedNoAppSecret = false;
 
+  /** Handles delivery and message updates sent by Meta.
+   */
   processWebhookPayload(payload: MetaWebhookPayload): void {
     if (payload.object !== 'whatsapp_business_account') return;
     for (const entry of payload.entry ?? []) {
@@ -830,6 +898,8 @@ export class WhatsAppService {
     }
   }
 
+  /** Posts a message to the Cloud API and returns its id.
+   */
   private async postMessage(body: Record<string, unknown>) {
     const phoneNumberId = this.requiredConfig('WHATSAPP_PHONE_NUMBER_ID');
     this.requiredConfig('WHATSAPP_ACCESS_TOKEN');
@@ -844,6 +914,8 @@ export class WhatsAppService {
     }
   }
 
+  /** Message id from Meta's reply, or throws.
+   */
   private messageResult(data: MetaMessageResponse): { messageId: string } {
     const messageId = data.messages?.[0]?.id;
     if (!messageId) {
@@ -852,6 +924,8 @@ export class WhatsAppService {
     return { messageId };
   }
 
+  /** Config value, or throws naming the missing key.
+   */
   private requiredConfig(key: string): string {
     const value = this.config.get<string>(key);
     if (!value) {
@@ -861,6 +935,8 @@ export class WhatsAppService {
     return value;
   }
 
+  /** Phone number in the format Meta expects (digits with country code).
+   */
   private normalizePhoneNumber(value: string): string {
     let normalized = value.replace(/[^\d]/g, '');
     if (normalized.length === 10 && /^[6-9]\d{9}$/.test(normalized)) {
@@ -874,6 +950,8 @@ export class WhatsAppService {
     return normalized;
   }
 
+  /** Phone number with the middle digits hidden, for logs.
+   */
   private maskPhoneNumber(phone: string): string {
     if (phone.length <= 4) return phone;
     const visibleStart = Math.min(4, Math.floor(phone.length / 2));
@@ -886,8 +964,13 @@ export class WhatsAppService {
     );
   }
 
+  /** Turns a Meta API error into a 502 with a readable message.
+   */
   private apiException(error: unknown, fallback: string): BadGatewayException {
-    const axiosError = error as AxiosError<{ error?: { message?: string; error_data?: { details?: string } }; message?: string }>;
+    const axiosError = error as AxiosError<{
+      error?: { message?: string; error_data?: { details?: string } };
+      message?: string;
+    }>;
     const metaError = axiosError.response?.data?.error;
     const msg =
       metaError?.error_data?.details ??
@@ -897,13 +980,19 @@ export class WhatsAppService {
     return new BadGatewayException(msg);
   }
 
+  /** Readable message from any error.
+   */
   private errorMessage(error: unknown): string {
-    const axiosError = error as AxiosError<{ error?: { message?: string; error_data?: { details?: string } } }>;
+    const axiosError = error as AxiosError<{
+      error?: { message?: string; error_data?: { details?: string } };
+    }>;
     const metaMsg = axiosError.response?.data?.error?.message;
     if (metaMsg) return metaMsg;
     return error instanceof Error ? error.message : 'Unknown WhatsApp error';
   }
 
+  /** Today's milk entries with each customer's daily message status.
+   */
   async getDailySummary(userId: string, dateStr?: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -913,7 +1002,9 @@ export class WhatsAppService {
     const effectiveDateStr =
       dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
         ? dateStr
-        : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+        : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+            new Date(),
+          );
 
     const customersQuery = this.customers.find(
       { distributor },
@@ -921,7 +1012,8 @@ export class WhatsAppService {
     );
 
     const em = this.customers.getEntityManager();
-    const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
+    const conn =
+      typeof em.getConnection === 'function' ? em.getConnection() : null;
     let entries: Array<{
       eid: string;
       cid: string;
@@ -935,34 +1027,34 @@ export class WhatsAppService {
     if (conn) {
       // Independent reads run in parallel: one DB round trip instead of three
       [allCustomers, entries, logs] = await Promise.all([
-      customersQuery,
-      conn.execute<
-        Array<{
-          eid: string;
-          cid: string;
-          liters: number | string;
-          price: number | string;
-          total: number | string;
-        }>
-      >(
-        'SELECT eid, cid, liters, price, total FROM milk_entries WHERE did = ? AND entry_date = ?',
-        [distributor.did, effectiveDateStr],
-      ),
-      conn.execute<
-        Array<{
-          id: string;
-          cid: string;
-          status: string;
-          attempt_count?: number;
-          last_attempted_at?: Date | string | null;
-          message_content?: string | null;
-          provider_message_id?: string | null;
-          error_message?: string | null;
-        }>
-      >(
-        "SELECT id, cid, status, attempt_count, last_attempted_at, message_content, provider_message_id, error_message FROM message_logs WHERE did = ? AND entry_date = ? AND type = 'daily'",
-        [distributor.did, effectiveDateStr],
-      ),
+        customersQuery,
+        conn.execute<
+          Array<{
+            eid: string;
+            cid: string;
+            liters: number | string;
+            price: number | string;
+            total: number | string;
+          }>
+        >(
+          'SELECT eid, cid, liters, price, total FROM milk_entries WHERE did = ? AND entry_date = ?',
+          [distributor.did, effectiveDateStr],
+        ),
+        conn.execute<
+          Array<{
+            id: string;
+            cid: string;
+            status: string;
+            attempt_count?: number;
+            last_attempted_at?: Date | string | null;
+            message_content?: string | null;
+            provider_message_id?: string | null;
+            error_message?: string | null;
+          }>
+        >(
+          "SELECT id, cid, status, attempt_count, last_attempted_at, message_content, provider_message_id, error_message FROM message_logs WHERE did = ? AND entry_date = ? AND type = 'daily'",
+          [distributor.did, effectiveDateStr],
+        ),
       ]);
     } else {
       allCustomers = await customersQuery;
@@ -981,7 +1073,10 @@ export class WhatsAppService {
           price: e.price,
           total: e.total,
         }));
-      const ormLogs = await this.messageLogs.find({ distributor, type: MessageType.DAILY });
+      const ormLogs = await this.messageLogs.find({
+        distributor,
+        type: MessageType.DAILY,
+      });
       logs = ormLogs
         .filter(
           (l) =>
@@ -1001,12 +1096,22 @@ export class WhatsAppService {
         }));
     }
     allCustomers.sort((a, b) => {
-      const numA = Number.parseInt(String(a.uniqueNumber || '').replace(/\D/g, ''), 10);
-      const numB = Number.parseInt(String(b.uniqueNumber || '').replace(/\D/g, ''), 10);
+      const numA = Number.parseInt(
+        String(a.uniqueNumber || '').replace(/\D/g, ''),
+        10,
+      );
+      const numB = Number.parseInt(
+        String(b.uniqueNumber || '').replace(/\D/g, ''),
+        10,
+      );
       if (Number.isInteger(numA) && Number.isInteger(numB)) {
         return numA - numB;
       }
-      return (a.uniqueNumber || '').localeCompare(b.uniqueNumber || '', undefined, { numeric: true });
+      return (a.uniqueNumber || '').localeCompare(
+        b.uniqueNumber || '',
+        undefined,
+        { numeric: true },
+      );
     });
     const entryByCid = new Map(entries.map((e) => [e.cid, e]));
     const logByCid = new Map(logs.map((l) => [l.cid, l]));
@@ -1030,12 +1135,12 @@ export class WhatsAppService {
         : Number(customer.liters ?? 0);
       const price = entry ? Number(entry.price) : Number(customer.price ?? 0);
       const total = entry
-        ? (entry.total != null
-            ? Number(entry.total)
-            : Math.round((liters * price + Number.EPSILON) * 100) / 100)
+        ? entry.total != null
+          ? Number(entry.total)
+          : Math.round((liters * price + Number.EPSILON) * 100) / 100
         : hasEntry
-        ? Math.round((liters * price + Number.EPSILON) * 100) / 100
-        : 0;
+          ? Math.round((liters * price + Number.EPSILON) * 100) / 100
+          : 0;
 
       if (hasEntry) {
         totalLiters += liters;
@@ -1073,11 +1178,22 @@ export class WhatsAppService {
           ? {
               id: log.id,
               status: log.status,
-              attemptCount: (log as any).attempt_count ?? (log as any).attemptCount ?? 1,
-              lastAttemptedAt: (log as any).last_attempted_at ?? (log as any).lastAttemptedAt ?? null,
-              messageContent: (log as any).message_content ?? (log as any).messageContent ?? null,
-              providerMessageId: (log as any).provider_message_id ?? (log as any).providerMessageId ?? null,
-              errorMessage: (log as any).error_message ?? (log as any).errorMessage ?? null,
+              attemptCount:
+                (log as any).attempt_count ?? (log as any).attemptCount ?? 1,
+              lastAttemptedAt:
+                (log as any).last_attempted_at ??
+                (log as any).lastAttemptedAt ??
+                null,
+              messageContent:
+                (log as any).message_content ??
+                (log as any).messageContent ??
+                null,
+              providerMessageId:
+                (log as any).provider_message_id ??
+                (log as any).providerMessageId ??
+                null,
+              errorMessage:
+                (log as any).error_message ?? (log as any).errorMessage ?? null,
             }
           : {
               status: 'not_sent',
@@ -1110,12 +1226,17 @@ export class WhatsAppService {
         failedCount,
         notSentCount,
         // Weekly/monthly/other bills sent that day (only tracked for the current day).
-        billSentCount: distributor.plan?.sentDay === effectiveDateStr ? (distributor.plan.sentDayCount ?? 0) : 0,
+        billSentCount:
+          distributor.plan?.sentDay === effectiveDateStr
+            ? (distributor.plan.sentDayCount ?? 0)
+            : 0,
       },
       customers: customerItems,
     };
   }
 
+  /** Creates or updates a customer's daily message log.
+   */
   async updateMessageStatus(userId: string, dto: UpdateDailyMessageStatusDto) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1130,7 +1251,8 @@ export class WhatsAppService {
     const cleanDateStr = (dto.date || '').slice(0, 10);
     const entryDate = new Date(`${cleanDateStr}T00:00:00.000Z`);
     const em = this.messageLogs.getEntityManager();
-    const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
+    const conn =
+      typeof em.getConnection === 'function' ? em.getConnection() : null;
     let log: MessageLog | null = null;
     if (conn) {
       const rawLogs = await conn.execute<Array<{ id: string }>>(
@@ -1141,7 +1263,12 @@ export class WhatsAppService {
         log = await this.messageLogs.findOne({ id: rawLogs[0].id });
       }
     } else {
-      log = await this.messageLogs.findOne({ distributor, customer, entryDate, type: MessageType.DAILY });
+      log = await this.messageLogs.findOne({
+        distributor,
+        customer,
+        entryDate,
+        type: MessageType.DAILY,
+      });
     }
 
     if (!log) {
@@ -1168,10 +1295,7 @@ export class WhatsAppService {
       if (dto.providerMessageId) log.providerMessageId = dto.providerMessageId;
       if (dto.errorMessage) {
         log.errorMessage = dto.errorMessage;
-      } else if (
-        dto.status === 'sent' ||
-        dto.status === 'opened_in_whatsapp'
-      ) {
+      } else if (dto.status === 'sent' || dto.status === 'opened_in_whatsapp') {
         log.errorMessage = undefined;
       }
     }
@@ -1194,14 +1318,21 @@ export class WhatsAppService {
    * Records a sent weekly / bi-weekly / monthly bill in message_logs (daily ones are logged by the
    * daily-entry flow). A resend the same day updates the row. Never throws: the bill is already out.
    */
-  async logBill(userId: string, dto: SendBillMessageDto, result: SendBillResult) {
+  async logBill(
+    userId: string,
+    dto: SendBillMessageDto,
+    result: SendBillResult,
+  ) {
     const type = dto.type;
     if (type !== 'weekly' && type !== 'biweekly' && type !== 'monthly') return;
     // shortcut: the bill request carries only a phone, so two customers sharing a number log against one of them; send the customer id from the app if that matters
     const phone = String(dto.to).replace(/\D/g, '').slice(-10);
     try {
-      await this.messageLogs.getEntityManager().getConnection().execute(
-        `INSERT INTO message_logs (cid, did, uid, type, entry_date, status, message_content, attempt_count, last_attempted_at, provider_message_id)
+      await this.messageLogs
+        .getEntityManager()
+        .getConnection()
+        .execute(
+          `INSERT INTO message_logs (cid, did, uid, type, entry_date, status, message_content, attempt_count, last_attempted_at, provider_message_id)
          SELECT c.cid, d.did, d.uid, ?, ?, 'sent', ?, 1, now(), ?
          FROM distributors d JOIN customers c ON c.did = d.did
          WHERE d.uid = ? AND right(regexp_replace(c.phone_number, '[^0-9]', '', 'g'), 10) = ?
@@ -1209,13 +1340,24 @@ export class WhatsAppService {
          ON CONFLICT (did, cid, type, entry_date) DO UPDATE SET status = 'sent', updated_at = now(),
            message_content = EXCLUDED.message_content, provider_message_id = EXCLUDED.provider_message_id,
            attempt_count = message_logs.attempt_count + 1, last_attempted_at = now(), error_message = NULL`,
-        [type, istDayOf(new Date()), result.formattedMessage, result.messageId, userId, phone],
-      );
+          [
+            type,
+            istDayOf(new Date()),
+            result.formattedMessage,
+            result.messageId,
+            userId,
+            phone,
+          ],
+        );
     } catch (err) {
-      this.logger.warn(`Could not log the ${type} bill: ${this.errorMessage(err)}`);
+      this.logger.warn(
+        `Could not log the ${type} bill: ${this.errorMessage(err)}`,
+      );
     }
   }
 
+  /** A customer's last 30 message logs.
+   */
   async getCustomerMessageHistory(userId: string, customerId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1247,10 +1389,17 @@ export class WhatsAppService {
     }));
   }
 
+  /** Sends one customer's daily milk message and logs the result.
+   */
   async sendDailyEntry(
     userId: string,
     dto: SendDailyEntryDto,
-  ): Promise<{ success: boolean; status: string; messageId?: string; error?: string }> {
+  ): Promise<{
+    success: boolean;
+    status: string;
+    messageId?: string;
+    error?: string;
+  }> {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
     const distributor = await this.distributors.findOne({ user });
@@ -1281,9 +1430,15 @@ export class WhatsAppService {
     await this.plans?.consume(distributor.did, 'daily');
 
     const em = this.customers.getEntityManager();
-    const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
+    const conn =
+      typeof em.getConnection === 'function' ? em.getConnection() : null;
     const cleanDateStr = (dto.date || '').slice(0, 10);
-    let rawEntries: Array<{ eid: string; liters: number | string; price: number | string; total: number | string }> = [];
+    let rawEntries: Array<{
+      eid: string;
+      liters: number | string;
+      price: number | string;
+      total: number | string;
+    }> = [];
     if (conn) {
       rawEntries = await conn.execute(
         'SELECT eid, liters, price, total FROM milk_entries WHERE cid = ? AND entry_date = ? LIMIT 1',
@@ -1297,7 +1452,12 @@ export class WhatsAppService {
       });
       if (found) {
         rawEntries = [
-          { eid: found.eid, liters: found.liters, price: found.price, total: found.total },
+          {
+            eid: found.eid,
+            liters: found.liters,
+            price: found.price,
+            total: found.total,
+          },
         ];
       }
     }
@@ -1310,15 +1470,14 @@ export class WhatsAppService {
       ? Number(rawEntries[0].price)
       : Number(customer.price ?? 0);
     const total = hasSpecificEntry
-      ? (rawEntries[0].total != null
-          ? Number(rawEntries[0].total)
-          : Math.round((liters * price + Number.EPSILON) * 100) / 100)
+      ? rawEntries[0].total != null
+        ? Number(rawEntries[0].total)
+        : Math.round((liters * price + Number.EPSILON) * 100) / 100
       : Math.round((liters * price + Number.EPSILON) * 100) / 100;
 
     const [y, m, d] = cleanDateStr.split('-');
-    const formattedDate = (y && m && d)
-      ? `${d}-${m}-${y}`
-      : new Date().toLocaleDateString('en-IN');
+    const formattedDate =
+      y && m && d ? `${d}-${m}-${y}` : new Date().toLocaleDateString('en-IN');
 
     const distributorName =
       distributor.dairyName ??
@@ -1337,30 +1496,52 @@ export class WhatsAppService {
       if (conn) {
         try {
           // Bills include other items (ghee, paneer...) bought alongside milk
-          const monthEntries = await conn.execute<Array<{ total: number | string }>>(
+          const monthEntries = await conn.execute<
+            Array<{ total: number | string }>
+          >(
             `SELECT total FROM milk_entries WHERE cid = ? AND entry_date >= ? AND entry_date <= ?
              UNION ALL
              SELECT amount FROM other_item_entries WHERE cid = ? AND entry_date >= ? AND entry_date <= ?`,
-            [customer.cid, monthStart, cleanDateStr, customer.cid, monthStart, cleanDateStr],
+            [
+              customer.cid,
+              monthStart,
+              cleanDateStr,
+              customer.cid,
+              monthStart,
+              cleanDateStr,
+            ],
           );
-          const sum = monthEntries.reduce((acc, e) => acc + Number(e.total ?? 0), 0);
+          const sum = monthEntries.reduce(
+            (acc, e) => acc + Number(e.total ?? 0),
+            0,
+          );
           if (sum > 0) monthToDateBill = roundToCurrency(sum);
 
-          const pastEntries = await conn.execute<Array<{ total: number | string }>>(
+          const pastEntries = await conn.execute<
+            Array<{ total: number | string }>
+          >(
             `SELECT total FROM milk_entries WHERE cid = ? AND entry_date < ?
              UNION ALL
              SELECT amount FROM other_item_entries WHERE cid = ? AND entry_date < ?`,
             [customer.cid, monthStart, customer.cid, monthStart],
           );
-          const pastBills = pastEntries.reduce((acc, e) => acc + Number(e.total ?? 0), 0);
+          const pastBills = pastEntries.reduce(
+            (acc, e) => acc + Number(e.total ?? 0),
+            0,
+          );
 
           const curY = Number(cleanDateStr.slice(0, 4));
           const curM = Number(cleanDateStr.slice(5, 7));
-          const pastPayments = await conn.execute<Array<{ received_amount: number | string }>>(
+          const pastPayments = await conn.execute<
+            Array<{ received_amount: number | string }>
+          >(
             'SELECT received_amount FROM payment_entries WHERE cid = ? AND (year < ? OR (year = ? AND month < ?))',
             [customer.cid, curY, curY, curM],
           );
-          const pastPaid = pastPayments.reduce((acc, p) => acc + Number(p.received_amount ?? 0), 0);
+          const pastPaid = pastPayments.reduce(
+            (acc, p) => acc + Number(p.received_amount ?? 0),
+            0,
+          );
           if (pastBills > pastPaid) {
             previousDue = roundToCurrency(pastBills - pastPaid);
           }
@@ -1373,7 +1554,9 @@ export class WhatsAppService {
       // New localized daily template (milk_daily_bill_*); the old approved template is the fallback.
       let billResult: { messageId?: string; formattedMessage?: string };
       try {
-        const owner = (user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`).trim();
+        const owner = (
+          user.name || `${user.firstName ?? ''} ${user.lastName ?? ''}`
+        ).trim();
         const dairyName = distributor.dairyName?.trim() || owner || 'Dairy';
         const tpl = localizedBillTemplate({
           kind: 'daily',
@@ -1395,7 +1578,9 @@ export class WhatsAppService {
         });
         billResult = { messageId, formattedMessage: tpl.params.join(' | ') };
       } catch (tplErr: unknown) {
-        this.logger.warn(`Localized daily template failed (${this.errorMessage(tplErr)}); using the old template`);
+        this.logger.warn(
+          `Localized daily template failed (${this.errorMessage(tplErr)}); using the old template`,
+        );
         billResult = await this.sendBillMessage({
           to: phone,
           customerName: customer.name,
@@ -1483,10 +1668,14 @@ export class WhatsAppService {
     }
   }
 
+  /** Progress of a bulk send, or null if unknown.
+   */
   getBulkJobStatus(jobId: string): BulkMessageJob | null {
     return this.bulkJobs.get(jobId) ?? null;
   }
 
+  /** Starts sending daily messages to many customers in the background.
+   */
   async sendBulkDailyEntries(
     userId: string,
     dto: SendDailyEntryBulkDto,
@@ -1513,7 +1702,10 @@ export class WhatsAppService {
     let ineligibleCount = 0;
 
     for (const customer of customers) {
-      const cleanCustomerPhone = (customer.phoneNumber ?? '').replace(/\D/g, '');
+      const cleanCustomerPhone = (customer.phoneNumber ?? '').replace(
+        /\D/g,
+        '',
+      );
       const hasValidPhone = cleanCustomerPhone.length >= 10;
       if (hasValidPhone) {
         eligibleCustomers.push(customer);
@@ -1523,7 +1715,13 @@ export class WhatsAppService {
     }
 
     // Fail fast before queuing; each send still reserves its own quota.
-    const blocked = this.plans && planBlockReason(planSummary(distributor.plan!), 'daily', eligibleCustomers.length);
+    const blocked =
+      this.plans &&
+      planBlockReason(
+        planSummary(distributor.plan!),
+        'daily',
+        eligibleCustomers.length,
+      );
     if (blocked) throw new ForbiddenException(blocked);
 
     const jobId = `job_${Date.now()}_${randomUUID().slice(0, 8)}`;
@@ -1578,6 +1776,7 @@ export class WhatsAppService {
     };
   }
 
+  /** Sends a bulk job's messages one by one, updating its progress. */
   private async processBulkJob(
     job: BulkMessageJob,
     eligibleCustomers: Customer[],
@@ -1593,11 +1792,16 @@ export class WhatsAppService {
       const cleanDateStr = (dateStr || '').slice(0, 10);
       const entryDate = new Date(`${cleanDateStr}T00:00:00.000Z`);
       const user = await this.users.findOne({ uid: job.userId });
-      const distributor = user ? await this.distributors.findOne({ user }) : null;
+      const distributor = user
+        ? await this.distributors.findOne({ user })
+        : null;
       const em = this.messageLogs.getEntityManager();
-      const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
+      const conn =
+        typeof em.getConnection === 'function' ? em.getConnection() : null;
       if (distributor && user && conn) {
-        const existingLogs = await conn.execute<Array<{ id: string; cid: string; status: string }>>(
+        const existingLogs = await conn.execute<
+          Array<{ id: string; cid: string; status: string }>
+        >(
           "SELECT id, cid, status FROM message_logs WHERE did = ? AND entry_date = ? AND type = 'daily'",
           [distributor.did, cleanDateStr],
         );
@@ -1629,7 +1833,9 @@ export class WhatsAppService {
         await this.messageLogs.getEntityManager().flush();
       }
     } catch (pendingErr: unknown) {
-      this.logger.warn(`Could not set initial pending logs: ${this.errorMessage(pendingErr)}`);
+      this.logger.warn(
+        `Could not set initial pending logs: ${this.errorMessage(pendingErr)}`,
+      );
     }
 
     for (const customer of eligibleCustomers) {
@@ -1683,4 +1889,3 @@ export class WhatsAppService {
     );
   }
 }
-

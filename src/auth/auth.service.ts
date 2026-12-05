@@ -1,3 +1,4 @@
+// Account logic: signup, login, tokens, email codes and profile updates.
 import {
   BadRequestException,
   ConflictException,
@@ -32,6 +33,8 @@ import {
   normalizePhone,
 } from '../utils/auth.utils.js';
 
+/** Accounts, login tokens, verification and password reset codes.
+ */
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -46,8 +49,10 @@ export class AuthService {
     private readonly distributors: EntityRepository<Distributor>,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
-  ) { }
+  ) {}
 
+  /** Creates user, distributor and trial plan, then emails a verification code.
+   */
   async signup(dto: SignupDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -68,7 +73,9 @@ export class AuthService {
         phoneNumber: { $in: getPhoneSearchVariants(rawPhone) },
       });
       if (existingPhoneUser) {
-        const dist = await this.distributors.findOne({ user: existingPhoneUser });
+        const dist = await this.distributors.findOne({
+          user: existingPhoneUser,
+        });
         if ((dist && !dist.isActive) || existingPhoneUser.isActive === false) {
           throw new ForbiddenException(
             'This distributor account has been deactivated and cannot be reopened. Please contact support.',
@@ -182,10 +189,14 @@ export class AuthService {
     };
   }
 
+  /** Checks email (or phone) and password, and returns a distributor token.
+   */
   async login(dto: LoginDto) {
     const rawIdentifier = (dto.email ?? '').trim();
     if (!rawIdentifier) {
-      throw new BadRequestException('Email address or mobile number is required');
+      throw new BadRequestException(
+        'Email address or mobile number is required',
+      );
     }
 
     let user: User | null = null;
@@ -246,6 +257,8 @@ export class AuthService {
     return this.issueToken(user, distributor);
   }
 
+  /** Login for admin accounts only.
+   */
   async adminLogin(dto: LoginDto) {
     const rawIdentifier = (dto.email ?? '').trim();
     if (!rawIdentifier) {
@@ -279,10 +292,19 @@ export class AuthService {
 
     // Role check: Only ADMIN, SUPER_ADMIN, or authorized platform owners allowed
     const role = (user.role || '').toLowerCase();
-    const authorizedOwners = ['hareshsambad426@gmail.com', 'yashpatoliya14@gmail.com'];
-    const isAuthorizedOwner = authorizedOwners.includes((user.email || '').toLowerCase());
+    const authorizedOwners = [
+      'hareshsambad426@gmail.com',
+      'yashpatoliya14@gmail.com',
+    ];
+    const isAuthorizedOwner = authorizedOwners.includes(
+      (user.email || '').toLowerCase(),
+    );
 
-    if (role !== UserRole.ADMIN && role !== UserRole.SUPER_ADMIN && !isAuthorizedOwner) {
+    if (
+      role !== UserRole.ADMIN &&
+      role !== UserRole.SUPER_ADMIN &&
+      !isAuthorizedOwner
+    ) {
       throw new ForbiddenException(
         'Access denied. This application is restricted to authorized administrators.',
       );
@@ -297,6 +319,8 @@ export class AuthService {
     return this.issueAdminToken(user);
   }
 
+  /** Marks the email verified if the code matches and has not expired.
+   */
   async verifyEmail(dto: VerifyEmailDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -335,6 +359,8 @@ export class AuthService {
     return this.issueToken(user, distributor);
   }
 
+  /** Sends a fresh verification code.
+   */
   async resendVerification(dto: ResendVerificationDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -361,6 +387,8 @@ export class AuthService {
     return { message: 'Verification code sent to your email' };
   }
 
+  /** Emails a password reset code.
+   */
   async forgotPassword(dto: ForgotPasswordDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -370,9 +398,7 @@ export class AuthService {
 
     const user = await this.users.findOne({ email });
     if (!user) {
-      throw new BadRequestException(
-        'No account found with this email address',
-      );
+      throw new BadRequestException('No account found with this email address');
     }
 
     const code = this.createCode();
@@ -392,6 +418,8 @@ export class AuthService {
     return { message: 'Reset code sent to your email address' };
   }
 
+  /** Sets a new password when the reset code matches.
+   */
   async resetPassword(dto: ResetPasswordDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -421,6 +449,8 @@ export class AuthService {
     return { message: 'Password reset successfully' };
   }
 
+  /** Profile, dairy and plan of a user.
+   */
   async profile(uid: string) {
     const user = await this.users.findOne({ uid });
     if (!user) throw new UnauthorizedException('User account not found');
@@ -451,6 +481,8 @@ export class AuthService {
     };
   }
 
+  /** Updates profile fields; phone numbers must stay unique.
+   */
   async updateProfile(uid: string, dto: UpdateProfileDto) {
     const user = await this.users.findOne({ uid });
     if (!user) throw new UnauthorizedException('User account not found');
@@ -518,6 +550,8 @@ export class AuthService {
     };
   }
 
+  /** Changes the password after checking the current one.
+   */
   async changePassword(uid: string, dto: ChangePasswordDto) {
     const user = await this.users.findOne({ uid });
     if (!user || user.isActive === false) {
@@ -533,6 +567,8 @@ export class AuthService {
     return { message: 'Password changed successfully' };
   }
 
+  /** Signs a distributor JWT and builds the login response.
+   */
   private issueToken(user: User, distributor: Distributor) {
     const payload = {
       sub: user.uid,
@@ -555,6 +591,8 @@ export class AuthService {
     };
   }
 
+  /** Signs an admin JWT and builds the login response.
+   */
   private issueAdminToken(user: User) {
     const payload = {
       sub: user.uid,
@@ -588,14 +626,20 @@ export class AuthService {
     return false;
   }
 
+  /** Random numeric code for email verification or reset.
+   */
   private createCode() {
     return randomInt(100000, 1000000).toString();
   }
 
+  /** SHA-256 of a code; only the hash is stored.
+   */
   private hashCode(code: string) {
     return createHash('sha256').update(code).digest('hex');
   }
 
+  /** Expiry time for a new email code.
+   */
   private expiresAt() {
     return new Date(Date.now() + 15 * 60 * 1000);
   }

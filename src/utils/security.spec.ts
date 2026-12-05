@@ -2,7 +2,12 @@ import { createHmac } from 'node:crypto';
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RateLimitGuard, RateLimiter, clientIp, Limits } from '../guards/rate-limit.guard.js';
+import {
+  RateLimitGuard,
+  RateLimiter,
+  clientIp,
+  Limits,
+} from '../guards/rate-limit.guard.js';
 import { maskEmail, maskPhone, redactForLog } from './redact.js';
 import { RequestLoggingMiddleware } from './request-logging.middleware.js';
 import { WhatsAppController } from '../whatsapp/whatsapp.controller.js';
@@ -30,11 +35,18 @@ describe('rate limiter', () => {
         getHandler: () => AuthController.prototype.login,
         getClass: () => AuthController,
         switchToHttp: () => ({
-          getRequest: () => ({ body: { email }, headers: { 'x-forwarded-for': `${ip}, 10.0.0.1` }, socket: {} }),
-          getResponse: () => ({ setHeader: (k: string, v: string) => (headers[k] = v) }),
+          getRequest: () => ({
+            body: { email },
+            headers: { 'x-forwarded-for': `${ip}, 10.0.0.1` },
+            socket: {},
+          }),
+          getResponse: () => ({
+            setHeader: (k: string, v: string) => (headers[k] = v),
+          }),
         }),
       }) as any;
-    for (let i = 0; i < 10; i++) expect(guard.canActivate(ctx('Ramesh@Test.com'))).toBe(true);
+    for (let i = 0; i < 10; i++)
+      expect(guard.canActivate(ctx('Ramesh@Test.com'))).toBe(true);
     let err: unknown;
     try {
       guard.canActivate(ctx('ramesh@test.com'));
@@ -49,9 +61,21 @@ describe('rate limiter', () => {
 
   it('every auth entry point and WhatsApp send is limited', () => {
     const reflector = new Reflector();
-    const rules = (c: any, m: string) => reflector.get('rate-limit:rules', c.prototype[m]);
-    for (const m of ['login', 'adminLogin', 'signup', 'verifyEmail', 'resendVerification', 'forgotPassword', 'resetPassword']) {
-      expect({ m, limited: !!rules(AuthController, m)?.length }).toEqual({ m, limited: true });
+    const rules = (c: any, m: string) =>
+      reflector.get('rate-limit:rules', c.prototype[m]);
+    for (const m of [
+      'login',
+      'adminLogin',
+      'signup',
+      'verifyEmail',
+      'resendVerification',
+      'forgotPassword',
+      'resetPassword',
+    ]) {
+      expect({ m, limited: !!rules(AuthController, m)?.length }).toEqual({
+        m,
+        limited: true,
+      });
     }
     for (const m of ['sendText', 'sendBill', 'sendTemplate', 'sendBulk']) {
       expect(rules(WhatsAppController, m)).toEqual(Limits.whatsapp);
@@ -59,7 +83,11 @@ describe('rate limiter', () => {
   });
 
   it('client IP is the first forwarded hop', () => {
-    expect(clientIp({ headers: { 'x-forwarded-for': '49.36.1.2, 172.16.0.1' } } as any)).toBe('49.36.1.2');
+    expect(
+      clientIp({
+        headers: { 'x-forwarded-for': '49.36.1.2, 172.16.0.1' },
+      } as any),
+    ).toBe('49.36.1.2');
     expect(clientIp({ headers: {}, ip: '127.0.0.1' } as any)).toBe('127.0.0.1');
   });
 });
@@ -89,7 +117,10 @@ describe('logs carry no secrets or full phone numbers', () => {
   });
 
   it('cuts long strings and big arrays', () => {
-    const out = redactForLog({ text: 'x'.repeat(1000), list: Array.from({ length: 50 }, (_, i) => i) }) as any;
+    const out = redactForLog({
+      text: 'x'.repeat(1000),
+      list: Array.from({ length: 50 }, (_, i) => i),
+    }) as any;
     expect(out.text).toMatch(/…\(1000 chars\)$/);
     expect(out.list).toHaveLength(21);
   });
@@ -99,11 +130,25 @@ describe('logs carry no secrets or full phone numbers', () => {
     const mw = new RequestLoggingMiddleware();
     (mw as any).logger = { log: (m: string) => lines.push(m) };
     mw.use(
-      { method: 'POST', originalUrl: '/auth/reset-password', query: {}, body: { email: 'a@b.com', code: '654321', newPassword: 'p' } } as any,
+      {
+        method: 'POST',
+        originalUrl: '/auth/reset-password',
+        query: {},
+        body: { email: 'a@b.com', code: '654321', newPassword: 'p' },
+      } as any,
       { on: () => undefined } as any,
       () => undefined,
     );
-    mw.use({ method: 'GET', originalUrl: '/customers?search=9876543210', query: { search: '9876543210' }, body: {} } as any, { on: () => undefined } as any, () => undefined);
+    mw.use(
+      {
+        method: 'GET',
+        originalUrl: '/customers?search=9876543210',
+        query: { search: '9876543210' },
+        body: {},
+      } as any,
+      { on: () => undefined } as any,
+      () => undefined,
+    );
     expect(lines.join('\n')).not.toMatch(/654321|9876543210/);
   });
 
@@ -112,11 +157,25 @@ describe('logs carry no secrets or full phone numbers', () => {
     const mw = new RequestLoggingMiddleware();
     (mw as any).logger = { log: (m: string) => lines.push(m) };
     let finish = () => undefined as void;
-    const req: any = { method: 'GET', originalUrl: '/distributors/customers', query: {}, body: {} };
-    mw.use(req, { statusCode: 200, on: (_: string, f: () => void) => (finish = f) } as any, () => undefined);
+    const req: any = {
+      method: 'GET',
+      originalUrl: '/distributors/customers',
+      query: {},
+      body: {},
+    };
+    mw.use(
+      req,
+      {
+        statusCode: 200,
+        on: (_: string, f: () => void) => (finish = f),
+      } as any,
+      () => undefined,
+    );
     req.user = { sub: 'admin-uid', role: 'admin' };
     finish();
-    expect(lines[1]).toContain('GET /distributors/customers 200 by admin:admin-uid');
+    expect(lines[1]).toContain(
+      'GET /distributors/customers 200 by admin:admin-uid',
+    );
   });
 
   it('masks emails', () => {
@@ -125,12 +184,27 @@ describe('logs carry no secrets or full phone numbers', () => {
   });
 
   it('the email code is logged only on the test server', async () => {
-    for (const [env, shows] of [['development', true], ['production', false], [undefined, false]] as const) {
+    for (const [env, shows] of [
+      ['development', true],
+      ['production', false],
+      [undefined, false],
+    ] as const) {
       const lines: string[] = [];
-      const mail = new MailService({ get: (k: string) => (k === 'APP_ENV' ? env : undefined) } as any);
-      (mail as any).logger = { log: (m: string) => lines.push(m), warn: () => undefined, error: () => undefined };
-      await mail.sendCode('ramesh@test.com', '482913', 'reset').catch(() => undefined);
-      expect({ env, shows: lines.join('\n').includes('482913') }).toEqual({ env, shows });
+      const mail = new MailService({
+        get: (k: string) => (k === 'APP_ENV' ? env : undefined),
+      } as any);
+      (mail as any).logger = {
+        log: (m: string) => lines.push(m),
+        warn: () => undefined,
+        error: () => undefined,
+      };
+      await mail
+        .sendCode('ramesh@test.com', '482913', 'reset')
+        .catch(() => undefined);
+      expect({ env, shows: lines.join('\n').includes('482913') }).toEqual({
+        env,
+        shows,
+      });
       expect(lines.join('\n')).not.toContain('ramesh@test.com');
     }
   });
@@ -138,21 +212,34 @@ describe('logs carry no secrets or full phone numbers', () => {
 
 describe('WhatsApp', () => {
   const svc = (secret?: string) =>
-    new (WhatsAppService as any)({ get: (k: string) => (k === 'WHATSAPP_APP_SECRET' ? secret : undefined) }) as WhatsAppService;
+    new (WhatsAppService as any)({
+      get: (k: string) => (k === 'WHATSAPP_APP_SECRET' ? secret : undefined),
+    }) as WhatsAppService;
 
   it('webhook signature must match the app secret', () => {
     const body = Buffer.from('{"object":"whatsapp_business_account"}');
-    const good = 'sha256=' + createHmac('sha256', 's3cret').update(body).digest('hex');
+    const good =
+      'sha256=' + createHmac('sha256', 's3cret').update(body).digest('hex');
     const s = svc('s3cret');
     expect(s.webhookSignatureOk(body, good)).toBe(true);
     expect(s.webhookSignatureOk(body, 'sha256=' + '0'.repeat(64))).toBe(false);
     expect(s.webhookSignatureOk(body, undefined)).toBe(false);
-    expect(s.webhookSignatureOk(Buffer.from('{"tampered":1}'), good)).toBe(false);
+    expect(s.webhookSignatureOk(Buffer.from('{"tampered":1}'), good)).toBe(
+      false,
+    );
   });
 
   it('debug, inspect, templates and template creation are admin only', () => {
-    for (const m of ['getDebug', 'inspectNode', 'listTemplates', 'createBillTemplate']) {
-      const guards = Reflect.getMetadata(GUARDS_METADATA, (WhatsAppController.prototype as any)[m]);
+    for (const m of [
+      'getDebug',
+      'inspectNode',
+      'listTemplates',
+      'createBillTemplate',
+    ]) {
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        (WhatsAppController.prototype as any)[m],
+      );
       expect({ m, guards }).toEqual({ m, guards: [AdminAuthGuard] });
     }
   });

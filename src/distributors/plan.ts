@@ -2,8 +2,12 @@
 
 // Admin types any customer count; pricing scales per customer from the per-100 rates.
 export const PLAN_MAX_CUSTOMERS = 100_000;
+/** True for a whole, positive customer count within the plan limit.
+ */
 export const isPlanCustomers = (n: unknown): n is number =>
-  Number.isInteger(n) && (n as number) >= 1 && (n as number) <= PLAN_MAX_CUSTOMERS;
+  Number.isInteger(n) &&
+  (n as number) >= 1 &&
+  (n as number) <= PLAN_MAX_CUSTOMERS;
 export const TRIAL_DAYS = 30;
 // The free trial is the Starter plan for 30 days: 100 customers, 100 messages.
 export const TRIAL_QUOTA = 100;
@@ -29,14 +33,18 @@ export const CUSTOM_PRICE_PER_CUSTOMER = 1;
 export const CUSTOM_DISCOUNT = 1; // ₹ off the monthly total, so prices end in 99
 
 // Billing period in months -> discount on the monthly price.
-export const PLAN_PERIODS: Record<number, { label: string; discount: number }> = {
-  1: { label: 'Monthly', discount: 0 },
-  12: { label: 'Yearly', discount: 0.1 },
-};
+export const PLAN_PERIODS: Record<number, { label: string; discount: number }> =
+  {
+    1: { label: 'Monthly', discount: 0 },
+    12: { label: 'Yearly', discount: 0.1 },
+  };
 
 export type FixedTier = keyof typeof PLAN_TIERS;
 export type PlanTier = FixedTier | 'custom';
-export const isFixedTier = (t: unknown): t is FixedTier => t === 'starter' || t === 'standard';
+/** True for the fixed-price tiers (Starter, Standard).
+ */
+export const isFixedTier = (t: unknown): t is FixedTier =>
+  t === 'starter' || t === 'standard';
 export const TIER_PERIODS = [1, 12];
 
 export type MessageKind = 'daily' | 'weekly' | 'biweekly' | 'bill';
@@ -67,11 +75,15 @@ export function quotaMonthOf(now: Date) {
 }
 
 /** Trial start for a plan row made now: accounts older than plans get their trial from launch. */
-export const trialStartFor = (signup: Date) => (signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup);
+export const trialStartFor = (signup: Date) =>
+  signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup;
 
 /** Price, quota, WhatsApp cost and margin for a Custom plan: ₹1 a customer less ₹1, 1 message each. */
 export function planPrice(customers: number, months = 1) {
-  const price = Math.max(1, customers * CUSTOM_PRICE_PER_CUSTOMER - CUSTOM_DISCOUNT);
+  const price = Math.max(
+    1,
+    customers * CUSTOM_PRICE_PER_CUSTOMER - CUSTOM_DISCOUNT,
+  );
   return priced(price, customers, customers * MSG_COST, months);
 }
 
@@ -82,8 +94,11 @@ export function tierPrice(tier: FixedTier, months: number) {
 }
 
 /** Price of [messages] extra messages for this month. */
-export const topupPrice = (messages: number) => Math.round(messages * TOPUP_PRICE * 100) / 100;
+export const topupPrice = (messages: number) =>
+  Math.round(messages * TOPUP_PRICE * 100) / 100;
 
+/** Builds the price info for a plan: monthly and period price, savings and quota.
+ */
 function priced(price: number, quota: number, cost: number, months: number) {
   const discount = PLAN_PERIODS[months]?.discount ?? 0;
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -114,14 +129,20 @@ export function planSummary(d: PlanFields, now = new Date()) {
   const trialEndsAt = new Date(created.getTime() + TRIAL_DAYS * 86_400_000);
   const tier = isFixedTier(d.planTier) ? PLAN_TIERS[d.planTier] : null;
   const hasPlan = !!tier || isPlanCustomers(d.planCustomers);
-  const months = PLAN_PERIODS[d.planPeriodMonths ?? 1] ? (d.planPeriodMonths ?? 1) : 1;
+  const months = PLAN_PERIODS[d.planPeriodMonths ?? 1]
+    ? (d.planPeriodMonths ?? 1)
+    : 1;
   const started = d.planStartedAt ? new Date(d.planStartedAt) : null;
   // planStartedAt anchors the paid period; it can be in the future when unused days were carried over.
   const renewsAt = hasPlan && started ? new Date(started) : null;
   renewsAt?.setMonth(renewsAt.getMonth() + months);
   // A plan with no start date (old admin-set plans) never lapses on its own.
   const paid = hasPlan && !(renewsAt && now >= renewsAt);
-  const status = paid ? 'active' : !hasPlan && now < trialEndsAt ? 'trial' : 'expired';
+  const status = paid
+    ? 'active'
+    : !hasPlan && now < trialEndsAt
+      ? 'trial'
+      : 'expired';
   const used = d.messagesUsed ?? 0;
   const left = d.messagesLeft ?? 0;
   // Priced even when lapsed, so the app can show the renewal price.
@@ -134,10 +155,26 @@ export function planSummary(d: PlanFields, now = new Date()) {
 
   return {
     status,
-    tier: tier ? (d.planTier as FixedTier) : hasPlan ? ('custom' as const) : null,
-    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : status === 'trial' ? TRIAL_CUSTOMERS : null,
+    tier: tier
+      ? (d.planTier as FixedTier)
+      : hasPlan
+        ? ('custom' as const)
+        : null,
+    customers: tier
+      ? tier.customers
+      : hasPlan
+        ? d.planCustomers!
+        : status === 'trial'
+          ? TRIAL_CUSTOMERS
+          : null,
     // No per-kind locks: any message kind can be sent while the plan or trial is on.
-    features: { monthly: !lapsed, biweekly: !lapsed, weekly: !lapsed, daily: !lapsed, qr: !lapsed },
+    features: {
+      monthly: !lapsed,
+      biweekly: !lapsed,
+      weekly: !lapsed,
+      daily: !lapsed,
+      qr: !lapsed,
+    },
     // Messages from the plan and top-ups: sent so far plus still left. Nothing can be sent once lapsed.
     quota: lapsed ? 0 : used + left,
     used,

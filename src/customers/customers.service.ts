@@ -1,3 +1,4 @@
+// Customer business logic: customers, milk entries, other items, payments, bills and card scanning.
 import {
   ConflictException,
   ForbiddenException,
@@ -24,7 +25,12 @@ import { randomUUID } from 'node:crypto';
 import { SettingsService } from '../settings/settings.service.js';
 import { SendWhatsAppDto } from './dto/send-whatsapp.dto.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
-import { calculateCustomerLedger, calculateEntryTotal, roundToCurrency, type RawMilkRecord } from '../utils/billing.utils.js';
+import {
+  calculateCustomerLedger,
+  calculateEntryTotal,
+  roundToCurrency,
+  type RawMilkRecord,
+} from '../utils/billing.utils.js';
 import type { CreateOtherItemDto } from './dto/create-other-item.dto.js';
 import { planSummary } from '../distributors/plan.js';
 
@@ -38,8 +44,15 @@ type LedgerRow = {
   name?: string | null;
 };
 
-export type OtherItem = { id: string; entryDate: string; name: string; amount: number };
+export type OtherItem = {
+  id: string;
+  entryDate: string;
+  name: string;
+  amount: number;
+};
 
+/** Business logic for customers, milk entries, other items, payments and bills.
+ */
 @Injectable()
 export class CustomersService {
   private readonly didByUser = new Map<string, string>();
@@ -62,6 +75,8 @@ export class CustomersService {
   private readonly logger = new Logger(CustomersService.name);
   private ocrQueue: Promise<unknown> = Promise.resolve();
 
+  /** Runs OCR jobs one at a time.
+   */
   private enqueueOcr<T>(task: () => Promise<T>): Promise<T> {
     const next = this.ocrQueue.then(task, task);
     this.ocrQueue = next.catch(() => undefined);
@@ -71,7 +86,8 @@ export class CustomersService {
   /** A paid plan and the free trial (Starter: 100) cap active customers; lapsed plans don't. */
   private async assertCustomerRoom(distributor: Distributor, adding: number) {
     const plan = planSummary(distributor.plan!);
-    if (plan.status === 'expired' || plan.customers === null || adding <= 0) return;
+    if (plan.status === 'expired' || plan.customers === null || adding <= 0)
+      return;
     const have = await this.customers.count({ distributor, isActive: true });
     if (have + adding > plan.customers)
       throw new ForbiddenException(
@@ -79,9 +95,14 @@ export class CustomersService {
       );
   }
 
+  /** Adds many customers in one request.
+   */
   async bulkCreate(userId: string, dtos: BulkCustomerItemDto[]) {
     const distributor = await this.distributorFor(userId);
-    await this.assertCustomerRoom(distributor, dtos.filter((d) => d.name?.trim()).length);
+    await this.assertCustomerRoom(
+      distributor,
+      dtos.filter((d) => d.name?.trim()).length,
+    );
     const settings = await this.settingsService.valuesFor(userId);
     const user = await this.userFor(userId);
     const em = this.customers.getEntityManager();
@@ -102,10 +123,13 @@ export class CustomersService {
       const existingNumbers = new Set(
         existingCustomers.map((c) => String(c.uniqueNumber || '').trim()),
       );
-      let nextNum = existingCustomers.reduce((highest, customer) => {
-        const number = Number.parseInt(customer.uniqueNumber, 10);
-        return Number.isInteger(number) && number > highest ? number : highest;
-      }, 0) + 1;
+      let nextNum =
+        existingCustomers.reduce((highest, customer) => {
+          const number = Number.parseInt(customer.uniqueNumber, 10);
+          return Number.isInteger(number) && number > highest
+            ? number
+            : highest;
+        }, 0) + 1;
 
       const created: Customer[] = [];
       for (const dto of dtos) {
@@ -124,11 +148,15 @@ export class CustomersService {
         existingNumbers.add(assignedNum);
 
         const liters =
-          dto.liters !== undefined && dto.liters !== null && Number(dto.liters) > 0
+          dto.liters !== undefined &&
+          dto.liters !== null &&
+          Number(dto.liters) > 0
             ? Number(dto.liters)
             : Number(settings.defaultLiters || 1);
         const price =
-          dto.price !== undefined && dto.price !== null && Number(dto.price) >= 0
+          dto.price !== undefined &&
+          dto.price !== null &&
+          Number(dto.price) >= 0
             ? Number(dto.price)
             : Number(settings.defaultPrice || 0);
 
@@ -176,13 +204,14 @@ export class CustomersService {
     }
   }
 
+  /** True for JPEG, PNG or WebP bytes.
+   */
   private isSupportedImageBuffer(buf: Buffer): boolean {
     if (!buf || buf.length < 64) return false;
     const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
     const isPng =
       buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
-    const isGif =
-      buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46;
+    const isGif = buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46;
     const isBmp = buf[0] === 0x42 && buf[1] === 0x4d;
     const isWebp =
       buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
@@ -190,6 +219,8 @@ export class CustomersService {
     return isJpeg || isPng || isGif || isBmp || isWebp;
   }
 
+  /** Pulls name, phone, liters and price out of OCR text from a paper card.
+   */
   parseScannedCardText(
     rawOcrText: string,
     defaults: { defaultLiters: number; defaultPrice: number },
@@ -201,10 +232,26 @@ export class CustomersService {
   } | null {
     const convertDigits = (str: string): string => {
       const map: Record<string, string> = {
-        '૦': '0', '૧': '1', '૨': '2', '૩': '3', '૪': '4',
-        '૫': '5', '૬': '6', '૭': '7', '૮': '8', '૯': '9',
-        '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
-        '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
+        '૦': '0',
+        '૧': '1',
+        '૨': '2',
+        '૩': '3',
+        '૪': '4',
+        '૫': '5',
+        '૬': '6',
+        '૭': '7',
+        '૮': '8',
+        '૯': '9',
+        '०': '0',
+        '१': '1',
+        '२': '2',
+        '३': '3',
+        '४': '4',
+        '५': '5',
+        '६': '6',
+        '७': '7',
+        '८': '8',
+        '९': '9',
       };
       return (str || '').replace(/[૦-૯०-९]/g, (ch) => map[ch] || ch);
     };
@@ -274,7 +321,9 @@ export class CustomersService {
     for (const line of lines) {
       if (!phoneLabelLineRegex.test(line)) continue;
       const digits = line.replace(/\D/g, '');
-      const m = digits.match(/^(?:91|0)?([6-9]\d{9})$/) || digits.match(/(?:^|91|0)([6-9]\d{9})/);
+      const m =
+        digits.match(/^(?:91|0)?([6-9]\d{9})$/) ||
+        digits.match(/(?:^|91|0)([6-9]\d{9})/);
       if (m) {
         extractedPhone = m[1];
         break;
@@ -299,7 +348,9 @@ export class CustomersService {
       /([0-9]+(?:[.,][0-9]+)?)\s*(?:liters?|ltrs?|ltr|લિં?ટર|લીટર|લટિર|લી\.|લિ\.|लीटर|लिटर|लटिर|ली\.|लि\.|ml|મિલી|मि\.?ली\.?)/i;
 
     for (const line of lines) {
-      const hasRateHint = priceLineHintRegex.test(line) && !/(?:daily|દૈનિક|દૂધ|જથ્થો|જથૂથો|दैनिक|दूध|मात्रा)/i.test(line);
+      const hasRateHint =
+        priceLineHintRegex.test(line) &&
+        !/(?:daily|દૈનિક|દૂધ|જથ્થો|જથૂથો|दैनिक|दूध|मात्रा)/i.test(line);
       if (hasRateHint) continue;
       const lm = line.match(litersLabelRegex) || line.match(litersUnitRegex);
       if (lm) {
@@ -337,7 +388,10 @@ export class CustomersService {
       if (!cand) return '';
       let c = cand
         .replace(/(?:(?:\+?91|0)[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9}/g, ' ')
-        .replace(/^[|[\]【】\s.:_\-—=~*#/\\;,]+|[|[\]【】\s.:_\-—=~*#/\\;,]+$/g, '')
+        .replace(
+          /^[|[\]【】\s.:_\-—=~*#/\\;,]+|[|[\]【】\s.:_\-—=~*#/\\;,]+$/g,
+          '',
+        )
         .replace(/^(?:mr|mrs|ms|smt)\.?\s+/i, '')
         .replace(/\s+/g, ' ')
         .trim();
@@ -355,8 +409,14 @@ export class CustomersService {
 
       // Reject excessive non-letter garbage symbols
       const nonSpace = c.replace(/\s/g, '');
-      const validScriptChars = c.replace(/[^A-Za-z\u0A80-\u0AFF\u0900-\u097F.'-]/g, '');
-      if (nonSpace.length > 0 && validScriptChars.length / nonSpace.length < 0.7) {
+      const validScriptChars = c.replace(
+        /[^A-Za-z\u0A80-\u0AFF\u0900-\u097F.'-]/g,
+        '',
+      );
+      if (
+        nonSpace.length > 0 &&
+        validScriptChars.length / nonSpace.length < 0.7
+      ) {
         return '';
       }
 
@@ -374,8 +434,7 @@ export class CustomersService {
       /(?:customer\s*name|cust\.?\s*name|member\s*name|holder\s*name|client\s*name|account\s*holder|name\s*of\s*(?:the\s*)?worker|worker\s*name|ગ્રાહકનું\s*નામ|ગ્રાહક\s*નું\s*નામ|ગ્રાહક\s*નામ|સભ્યનું\s*નામ|ग्राहक\s*का\s*नाम|ग्राहक\s*नाम|सदस्य\s*का\s*नाम)\s*[:=\-|.\s]+(.+)$/i;
     const singleWordGujHinNameRegex =
       /(?:^|[\s|\].:-])(?:નામ|नाम)\s*(?:[:=\-|.]+\s*|\s+)(.+)$/;
-    const singleWordEngNameRegex =
-      /^[|[\]\s]*name\s*[:=\-|.]+\s*(.+)$/i;
+    const singleWordEngNameRegex = /^[|[\]\s]*name\s*[:=\-|.]+\s*(.+)$/i;
     const singleWordEngSpaceNameRegex =
       /^[|[\]\s]*name\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F].+)$/i;
     const labelOnlyLineRegex =
@@ -415,7 +474,10 @@ export class CustomersService {
         : -1;
       const searchIndices =
         phoneIdx > 0
-          ? [phoneIdx - 1, ...lines.map((_, i) => i).filter((i) => i !== phoneIdx - 1)]
+          ? [
+              phoneIdx - 1,
+              ...lines.map((_, i) => i).filter((i) => i !== phoneIdx - 1),
+            ]
           : lines.map((_, i) => i);
 
       for (const idx of searchIndices) {
@@ -423,9 +485,13 @@ export class CustomersService {
         if (nonPersonHintRegex.test(line)) continue;
         const cand = cleanCandidate(line);
         const words = cand.split(' ').filter(Boolean);
-        const rawIndicName =
-          words.length >= 2 && /^[઀-૿ऀ-ॿ\s.'-]+$/.test(cand);
-        if (cand && words.length >= 1 && words.length <= 4 && (hasCardSignal || rawIndicName)) {
+        const rawIndicName = words.length >= 2 && /^[઀-૿ऀ-ॿ\s.'-]+$/.test(cand);
+        if (
+          cand &&
+          words.length >= 1 &&
+          words.length <= 4 &&
+          (hasCardSignal || rawIndicName)
+        ) {
           extractedName = cand;
           break;
         }
@@ -445,6 +511,8 @@ export class CustomersService {
     };
   }
 
+  /** OCRs card photos and returns the customers found.
+   */
   async scanCards(userId: string, images: string[], _apiKey?: string) {
     const settings = await this.settingsService.valuesFor(userId);
     const distributor = await this.distributorFor(userId);
@@ -564,7 +632,13 @@ export class CustomersService {
     };
   }
 
-  async create(userId: string, dto: CreateCustomerDto, attempt = 0): Promise<ReturnType<CustomersService['serialize']>> {
+  /** Adds a customer with the next customer number, within the plan's customer limit.
+   */
+  async create(
+    userId: string,
+    dto: CreateCustomerDto,
+    attempt = 0,
+  ): Promise<ReturnType<CustomersService['serialize']>> {
     const distributor = await this.distributorFor(userId);
     if (attempt === 0) await this.assertCustomerRoom(distributor, 1);
     const settings = await this.settingsService.valuesFor(userId);
@@ -587,13 +661,16 @@ export class CustomersService {
       await em.flush();
     } catch (err) {
       // Two phones on one account adding at once can pick the same next number: recompute it.
-      if (attempt >= 2 || !(err instanceof UniqueConstraintViolationException)) throw err;
+      if (attempt >= 2 || !(err instanceof UniqueConstraintViolationException))
+        throw err;
       em.clear();
       return this.create(userId, dto, attempt + 1);
     }
     return this.serialize(customer);
   }
 
+  /** Edits a customer's details.
+   */
   async update(userId: string, customerId: string, dto: UpdateCustomerDto) {
     const customer = await this.customerFor(userId, customerId);
     if (dto.name !== undefined) customer.name = dto.name.trim();
@@ -609,6 +686,8 @@ export class CustomersService {
     return this.serialize(customer);
   }
 
+  /** Upserts a day's milk entry; a repeated request id is ignored.
+   */
   async createEntry(
     userId: string,
     customerId: string,
@@ -624,9 +703,10 @@ export class CustomersService {
     // One atomic upsert on the (cid, entry_date) unique index replaces
     // select + load + transaction (~4 sequential DB round trips).
     // Default mode 'add' sums milk delivered again the same day (e.g. 5 + 3 = 8).
-    const newLiters = dto.mode === 'replace'
-      ? 'EXCLUDED.liters'
-      : 'milk_entries.liters + EXCLUDED.liters';
+    const newLiters =
+      dto.mode === 'replace'
+        ? 'EXCLUDED.liters'
+        : 'milk_entries.liters + EXCLUDED.liters';
     // With a requestId, claiming the ID and writing the entry is one statement, so both
     // commit or neither does; a retry of an applied request writes nothing.
     const claim = dto.requestId
@@ -634,7 +714,12 @@ export class CustomersService {
       : '';
     const connection = this.entries.getEntityManager().getConnection();
     const rows = await connection.execute<
-      Array<{ eid: string; liters: string | number; price: string | number; total: string | number }>
+      Array<{
+        eid: string;
+        liters: string | number;
+        price: string | number;
+        total: string | number;
+      }>
     >(
       `${claim}INSERT INTO milk_entries (eid, cid, did, uid, entry_date, liters, price, total)
        SELECT ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::date, ?::numeric, ?::numeric, ?::numeric
@@ -648,16 +733,28 @@ export class CustomersService {
        RETURNING eid, liters, price, total`,
       [
         ...(dto.requestId ? [dto.requestId] : []),
-        randomUUID(), customer.cid, distributor.did, userId, cleanDateStr, liters, price, total,
+        randomUUID(),
+        customer.cid,
+        distributor.did,
+        userId,
+        cleanDateStr,
+        liters,
+        price,
+        total,
       ],
     );
     // Already applied: answer with the day's current entry, as the first call did.
-    const row = rows[0] ?? (await connection.execute<typeof rows>(
-      'SELECT eid, liters, price, total FROM milk_entries WHERE cid = ?::uuid AND entry_date = ?::date',
-      [customer.cid, cleanDateStr],
-    ))[0];
+    const row =
+      rows[0] ??
+      (
+        await connection.execute<typeof rows>(
+          'SELECT eid, liters, price, total FROM milk_entries WHERE cid = ?::uuid AND entry_date = ?::date',
+          [customer.cid, cleanDateStr],
+        )
+      )[0];
     // Applied earlier, then deleted since: the request still succeeded.
-    if (!row) return { id: null, entryDate: cleanDateStr, liters: 0, price, total: 0 };
+    if (!row)
+      return { id: null, entryDate: cleanDateStr, liters: 0, price, total: 0 };
     return {
       id: row.eid,
       entryDate: cleanDateStr,
@@ -667,6 +764,8 @@ export class CustomersService {
     };
   }
 
+  /** A customer's milk entries, optionally for one month.
+   */
   async listEntries(userId: string, customerId: string, month?: string) {
     const customer = await this.customerFor(userId, customerId);
     if (month && /^\d{4}-\d{2}$/.test(month.trim())) {
@@ -696,6 +795,8 @@ export class CustomersService {
     return entries.map((entry) => this.serializeEntry(entry));
   }
 
+  /** Deletes one milk entry of a customer.
+   */
   async deleteEntry(userId: string, customerId: string, entryId: string) {
     const customer = await this.customerFor(userId, customerId);
     const distributor = await this.distributorFor(userId);
@@ -713,6 +814,8 @@ export class CustomersService {
     return { success: true, message: 'Milk entry deleted successfully' };
   }
 
+  /** A customer's milk entries for one calendar month.
+   */
   async listEntriesForMonth(
     userId: string,
     customerId: string,
@@ -720,12 +823,8 @@ export class CustomersService {
     month: number,
   ) {
     const customer = await this.customerFor(userId, customerId);
-    const startDate = new Date(
-      Date.UTC(year, month - 1, 1, 0, 0, 0, 0),
-    );
-    const endDate = new Date(
-      Date.UTC(year, month, 0, 23, 59, 59, 999),
-    );
+    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
+    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
     const entries = await this.entries.find(
       {
         customer,
@@ -737,7 +836,11 @@ export class CustomersService {
   }
 
   /** Same shape as GET /customers/:id/entries?year&month, shared with the monthly-bills bundle. */
-  private monthEntriesPayload(entries: MilkEntry[], year: number, month: number) {
+  private monthEntriesPayload(
+    entries: MilkEntry[],
+    year: number,
+    month: number,
+  ) {
     const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
     const totalLiters = roundToCurrency(
       entries.reduce((sum, e) => sum + Number(e.liters || 0), 0),
@@ -763,6 +866,8 @@ export class CustomersService {
     };
   }
 
+  /** Sends a customer their milk entry on WhatsApp.
+   */
   async notifyWhatsApp(
     userId: string,
     customerId: string,
@@ -780,6 +885,8 @@ export class CustomersService {
     });
   }
 
+  /** All customers with this month's bill and running balance.
+   */
   async list(userId: string, search?: string) {
     const distributor = await this.distributorFor(userId);
     const term = search?.trim();
@@ -793,10 +900,9 @@ export class CustomersService {
           ],
         }
       : { distributor };
-    const customers = await this.customers.find(
-      where,
-      { orderBy: { uniqueNumber: 'ASC' } },
-    );
+    const customers = await this.customers.find(where, {
+      orderBy: { uniqueNumber: 'ASC' },
+    });
     customers.sort((a, b) => {
       const numA = Number.parseInt(a.uniqueNumber, 10);
       const numB = Number.parseInt(b.uniqueNumber, 10);
@@ -807,7 +913,8 @@ export class CustomersService {
     });
 
     const em = this.customers.getEntityManager();
-    const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
+    const conn =
+      typeof em.getConnection === 'function' ? em.getConnection() : null;
     const todayStr = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Kolkata',
     }).format(new Date());
@@ -836,28 +943,37 @@ export class CustomersService {
     const [curYear, curMonth] = todayStr.split('-').map(Number);
 
     const [{ entries: entriesMap }, allPayments] = await Promise.all([
-      this.ledgerEntriesByCustomer(distributor.did, curYear, curMonth).catch(() => ({
-        entries: new Map<string, RawMilkRecord[]>(),
-        otherItems: new Map<string, OtherItem[]>(),
-      })),
+      this.ledgerEntriesByCustomer(distributor.did, curYear, curMonth).catch(
+        () => ({
+          entries: new Map<string, RawMilkRecord[]>(),
+          otherItems: new Map<string, OtherItem[]>(),
+        }),
+      ),
       Promise.resolve(
         this.payments?.find
-          ? this.payments.find(
-              {
-                distributor,
-                $or: [
-                  { year: { $lt: curYear } },
-                  { year: curYear, month: { $lte: curMonth } },
-                ],
-              },
-            )
+          ? this.payments.find({
+              distributor,
+              $or: [
+                { year: { $lt: curYear } },
+                { year: curYear, month: { $lte: curMonth } },
+              ],
+            })
           : [],
       ).catch(() => []),
     ]);
 
     const paymentsList = Array.isArray(allPayments) ? allPayments : [];
 
-    const paymentsMap = new Map<string, Array<{ year: number; month: number; receivedAmount: number; note?: string; receivedDate?: Date | string | null }>>();
+    const paymentsMap = new Map<
+      string,
+      Array<{
+        year: number;
+        month: number;
+        receivedAmount: number;
+        note?: string;
+        receivedDate?: Date | string | null;
+      }>
+    >();
     for (const p of paymentsList) {
       const cid = this.extractCustomerId(p.customer);
       if (!paymentsMap.has(cid)) paymentsMap.set(cid, []);
@@ -924,15 +1040,23 @@ export class CustomersService {
     });
   }
 
+  /** Deletes a customer and their records.
+   */
   async delete(userId: string, customerId: string) {
     const customer = await this.customerFor(userId, customerId);
     const em = this.customers.getEntityManager();
     const conn = em.getConnection();
 
     // 1. Direct atomic deletion of all child records to guarantee cascade without FK violations
-    await conn.execute('DELETE FROM message_logs WHERE cid = ?', [customer.cid]).catch(() => {});
-    await conn.execute('DELETE FROM payment_entries WHERE cid = ?', [customer.cid]).catch(() => {});
-    await conn.execute('DELETE FROM milk_entries WHERE cid = ?', [customer.cid]).catch(() => {});
+    await conn
+      .execute('DELETE FROM message_logs WHERE cid = ?', [customer.cid])
+      .catch(() => {});
+    await conn
+      .execute('DELETE FROM payment_entries WHERE cid = ?', [customer.cid])
+      .catch(() => {});
+    await conn
+      .execute('DELETE FROM milk_entries WHERE cid = ?', [customer.cid])
+      .catch(() => {});
     await conn.execute('DELETE FROM customers WHERE cid = ?', [customer.cid]);
 
     // Clear unit of work identity map
@@ -945,6 +1069,8 @@ export class CustomersService {
     };
   }
 
+  /** Saves the month's total received (one row per customer per month).
+   */
   async savePayment(
     userId: string,
     customerId: string,
@@ -998,13 +1124,16 @@ export class CustomersService {
       await em.flush();
     } catch (err) {
       // Another phone saved this month first: retry once, which takes the update path.
-      if (retried || !(err instanceof UniqueConstraintViolationException)) throw err;
+      if (retried || !(err instanceof UniqueConstraintViolationException))
+        throw err;
       em.clear();
       return this.savePayment(userId, customerId, dto, true);
     }
     return this.serializePayment(payment);
   }
 
+  /** A customer's payment for one month, or null.
+   */
   async getPayment(
     userId: string,
     customerId: string,
@@ -1028,6 +1157,8 @@ export class CustomersService {
     }
   }
 
+  /** All payments of a customer, newest first.
+   */
   async listPayments(userId: string, customerId: string) {
     const customer = await this.customerFor(userId, customerId);
     try {
@@ -1041,6 +1172,8 @@ export class CustomersService {
     }
   }
 
+  /** Deletes a payment by id or by month.
+   */
   async deletePayment(
     userId: string,
     customerId: string,
@@ -1068,6 +1201,8 @@ export class CustomersService {
     return { success: true, message: 'Payment entry deleted successfully' };
   }
 
+  /** The signed-in user's distributor; blocks deactivated accounts.
+   */
   private async distributorFor(userId: string) {
     const user = await this.userFor(userId);
     if (user.isActive === false) {
@@ -1099,7 +1234,11 @@ export class CustomersService {
    * months before the target are summed in SQL (one row per customer-month),
    * the target month keeps raw daily rows so activeDays stays exact.
    */
-  private async ledgerEntriesByCustomer(did: string, year: number, month: number) {
+  private async ledgerEntriesByCustomer(
+    did: string,
+    year: number,
+    month: number,
+  ) {
     const mm = String(month).padStart(2, '0');
     const monthStart = `${year}-${mm}-01`;
     const monthEnd = `${year}-${mm}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
@@ -1119,7 +1258,18 @@ export class CustomersService {
        UNION ALL
        SELECT cid, to_char(entry_date, 'YYYY-MM-DD') AS d, 0, amount, 'other_item', id, name
          FROM other_item_entries WHERE did = ? AND entry_date >= ? AND entry_date <= ?`,
-      [did, monthStart, did, monthStart, monthEnd, did, monthStart, did, monthStart, monthEnd],
+      [
+        did,
+        monthStart,
+        did,
+        monthStart,
+        monthEnd,
+        did,
+        monthStart,
+        did,
+        monthStart,
+        monthEnd,
+      ],
     );
     return this.groupLedgerRows(rows);
   }
@@ -1131,19 +1281,39 @@ export class CustomersService {
     for (const r of rows) {
       if (!entries.has(r.cid)) entries.set(r.cid, []);
       // total is NOT NULL in the schema, so price is never needed by the ledger here
-      entries.get(r.cid)!.push({ entryDate: r.d, liters: Number(r.liters), price: 0, total: Number(r.total) });
+      entries
+        .get(r.cid)!
+        .push({
+          entryDate: r.d,
+          liters: Number(r.liters),
+          price: 0,
+          total: Number(r.total),
+        });
       if (r.kind === 'other_item') {
         if (!otherItems.has(r.cid)) otherItems.set(r.cid, []);
-        otherItems.get(r.cid)!.push({ id: String(r.id), entryDate: r.d, name: String(r.name), amount: Number(r.total) });
+        otherItems
+          .get(r.cid)!
+          .push({
+            id: String(r.id),
+            entryDate: r.d,
+            name: String(r.name),
+            amount: Number(r.total),
+          });
       }
     }
-    for (const list of otherItems.values()) list.sort((a, b) => a.entryDate.localeCompare(b.entryDate));
+    for (const list of otherItems.values())
+      list.sort((a, b) => a.entryDate.localeCompare(b.entryDate));
     return { entries, otherItems };
   }
 
   /** Bill fields that keep other items visibly separate from the milk amount. */
-  private otherItemsFields(ledger: { thisMonthBill: number }, items: OtherItem[]) {
-    const otherItemsTotal = roundToCurrency(items.reduce((sum, i) => sum + i.amount, 0));
+  private otherItemsFields(
+    ledger: { thisMonthBill: number },
+    items: OtherItem[],
+  ) {
+    const otherItemsTotal = roundToCurrency(
+      items.reduce((sum, i) => sum + i.amount, 0),
+    );
     return {
       milkBill: roundToCurrency(ledger.thisMonthBill - otherItemsTotal),
       otherItemsTotal,
@@ -1151,29 +1321,45 @@ export class CustomersService {
     };
   }
 
-  async addOtherItem(userId: string, customerId: string, dto: CreateOtherItemDto) {
+  /** Adds a non-milk charge (e.g. ghee) to a customer's day.
+   */
+  async addOtherItem(
+    userId: string,
+    customerId: string,
+    dto: CreateOtherItemDto,
+  ) {
     const customer = await this.customerFor(userId, customerId);
     const distributor = await this.distributorFor(userId);
     const entryDate = dto.entryDate.slice(0, 10);
     const amount = roundToCurrency(dto.amount);
-    const rows = await this.entries.getEntityManager().getConnection().execute<Array<{ id: string }>>(
-      `INSERT INTO other_item_entries (cid, did, uid, entry_date, name, amount)
+    const rows = await this.entries
+      .getEntityManager()
+      .getConnection()
+      .execute<Array<{ id: string }>>(
+        `INSERT INTO other_item_entries (cid, did, uid, entry_date, name, amount)
        VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
-      [customer.cid, distributor.did, userId, entryDate, dto.name, amount],
-    );
+        [customer.cid, distributor.did, userId, entryDate, dto.name, amount],
+      );
     return { id: rows[0].id, entryDate, name: dto.name, amount };
   }
 
+  /** Removes a non-milk charge.
+   */
   async deleteOtherItem(userId: string, customerId: string, itemId: string) {
     const customer = await this.customerFor(userId, customerId);
-    const rows = await this.entries.getEntityManager().getConnection().execute<Array<{ id: string }>>(
-      'DELETE FROM other_item_entries WHERE id = ? AND cid = ? RETURNING id',
-      [itemId, customer.cid],
-    );
+    const rows = await this.entries
+      .getEntityManager()
+      .getConnection()
+      .execute<Array<{ id: string }>>(
+        'DELETE FROM other_item_entries WHERE id = ? AND cid = ? RETURNING id',
+        [itemId, customer.cid],
+      );
     if (rows.length === 0) throw new NotFoundException('Item not found');
     return { success: true };
   }
 
+  /** Loads the user or throws 404.
+   */
   private async userFor(userId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) {
@@ -1182,7 +1368,11 @@ export class CustomersService {
     return user;
   }
 
-  private async nextNumericUniqueNumber(distributor: Distributor): Promise<number> {
+  /** Highest numeric customer number of the dairy, plus one.
+   */
+  private async nextNumericUniqueNumber(
+    distributor: Distributor,
+  ): Promise<number> {
     const customers = await this.customers.find(
       { distributor },
       { fields: ['uniqueNumber'] },
@@ -1194,11 +1384,15 @@ export class CustomersService {
     return highestNumber + 1;
   }
 
+  /** Next customer number as a string.
+   */
   private async nextUniqueNumber(distributor: Distributor) {
     const num = await this.nextNumericUniqueNumber(distributor);
     return String(num);
   }
 
+  /** Loads a customer that belongs to the user's dairy, or throws 404.
+   */
   private async customerFor(userId: string, customerId: string) {
     const customer = await this.customers.findOne({
       cid: customerId,
@@ -1208,6 +1402,8 @@ export class CustomersService {
     return customer;
   }
 
+  /** Customer as sent to the app.
+   */
   private serialize(customer: Customer) {
     return {
       id: customer.cid,
@@ -1220,6 +1416,8 @@ export class CustomersService {
     };
   }
 
+  /** Milk entry as sent to the app.
+   */
   private serializeEntry(entry: MilkEntry) {
     return {
       id: entry.eid,
@@ -1230,6 +1428,8 @@ export class CustomersService {
     };
   }
 
+  /** Entry date as YYYY-MM-DD.
+   */
   private serializeEntryDate(value: Date | string) {
     if (typeof value === 'string') {
       if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -1244,14 +1444,17 @@ export class CustomersService {
     throw new Error('Milk entry has an invalid entry date');
   }
 
+  /** Profile, settings, customers and today's message summary in one response.
+   */
   async getBootstrapData(userId: string, dateStr?: string) {
-    const [user, distributor, settings, customerList, todaySummary] = await Promise.all([
-      this.userFor(userId),
-      this.distributorFor(userId),
-      this.settingsService.get(userId),
-      this.list(userId),
-      this.whatsappService.getDailySummary(userId, dateStr),
-    ]);
+    const [user, distributor, settings, customerList, todaySummary] =
+      await Promise.all([
+        this.userFor(userId),
+        this.distributorFor(userId),
+        this.settingsService.get(userId),
+        this.list(userId),
+        this.whatsappService.getDailySummary(userId, dateStr),
+      ]);
 
     return {
       profile: {
@@ -1269,23 +1472,39 @@ export class CustomersService {
     };
   }
 
-  async getMonthlyBillsSummary(userId: string, year: number, month: number, includeEntries = false) {
+  /** Bills for every customer for a month, with dues carried from earlier months.
+   */
+  async getMonthlyBillsSummary(
+    userId: string,
+    year: number,
+    month: number,
+    includeEntries = false,
+  ) {
     const distributor = await this.distributorFor(userId);
     const customers = await this.customers.find(
       { distributor },
       { orderBy: { uniqueNumber: 'ASC' } },
     );
     customers.sort((a, b) => {
-      const numA = Number.parseInt(String(a.uniqueNumber || '').replace(/\D/g, ''), 10);
-      const numB = Number.parseInt(String(b.uniqueNumber || '').replace(/\D/g, ''), 10);
+      const numA = Number.parseInt(
+        String(a.uniqueNumber || '').replace(/\D/g, ''),
+        10,
+      );
+      const numB = Number.parseInt(
+        String(b.uniqueNumber || '').replace(/\D/g, ''),
+        10,
+      );
       if (Number.isInteger(numA) && Number.isInteger(numB)) {
         return numA - numB;
       }
-      return (a.uniqueNumber || '').localeCompare(b.uniqueNumber || '', undefined, { numeric: true });
+      return (a.uniqueNumber || '').localeCompare(
+        b.uniqueNumber || '',
+        undefined,
+        { numeric: true },
+      );
     });
 
     const daysInTargetMonth = new Date(year, month, 0).getDate();
-
 
     // One query for every customer's entries this month, so the app can prefetch all bills at once.
     const monthEntriesByCustomer = new Map<string, MilkEntry[]>();
@@ -1302,31 +1521,39 @@ export class CustomersService {
       );
       for (const e of monthEntries) {
         const cid = this.extractCustomerId(e.customer);
-        if (!monthEntriesByCustomer.has(cid)) monthEntriesByCustomer.set(cid, []);
+        if (!monthEntriesByCustomer.has(cid))
+          monthEntriesByCustomer.set(cid, []);
         monthEntriesByCustomer.get(cid)!.push(e);
       }
     }
 
     // Past months arrive pre-summed from SQL; payments are one row per month so they stay as-is
-    const [{ entries: entriesMap, otherItems: otherItemsMap }, allPayments] = await Promise.all([
-      this.ledgerEntriesByCustomer(distributor.did, year, month),
-      this.payments
-        .find(
-          {
-            distributor,
-            $or: [
-              { year: { $lt: year } },
-              { year, month: { $lte: month } },
-            ],
-          },
-          { populate: ['customer'] },
-        )
-        .catch(() => []),
-    ]);
+    const [{ entries: entriesMap, otherItems: otherItemsMap }, allPayments] =
+      await Promise.all([
+        this.ledgerEntriesByCustomer(distributor.did, year, month),
+        this.payments
+          .find(
+            {
+              distributor,
+              $or: [{ year: { $lt: year } }, { year, month: { $lte: month } }],
+            },
+            { populate: ['customer'] },
+          )
+          .catch(() => []),
+      ]);
 
     const paymentsList = Array.isArray(allPayments) ? allPayments : [];
 
-    const paymentsMap = new Map<string, Array<{ year: number; month: number; receivedAmount: number; note?: string; receivedDate?: Date | string | null }>>();
+    const paymentsMap = new Map<
+      string,
+      Array<{
+        year: number;
+        month: number;
+        receivedAmount: number;
+        note?: string;
+        receivedDate?: Date | string | null;
+      }>
+    >();
     for (const p of paymentsList) {
       const cid = this.extractCustomerId(p.customer);
       if (!paymentsMap.has(cid)) paymentsMap.set(cid, []);
@@ -1379,7 +1606,13 @@ export class CustomersService {
         hasPayment: ledger.hasPayment,
         ...this.otherItemsFields(ledger, otherItemsMap.get(c.cid) ?? []),
         ...(includeEntries
-          ? { monthEntries: this.monthEntriesPayload(monthEntriesByCustomer.get(c.cid) ?? [], year, month) }
+          ? {
+              monthEntries: this.monthEntriesPayload(
+                monthEntriesByCustomer.get(c.cid) ?? [],
+                year,
+                month,
+              ),
+            }
           : {}),
         customer: {
           id: c.cid,
@@ -1395,6 +1628,8 @@ export class CustomersService {
     return items;
   }
 
+  /** One customer's bill for a month, with previous dues and payments.
+   */
   async getCustomerBillSummary(
     userId: string,
     customerId: string,
@@ -1417,19 +1652,27 @@ export class CustomersService {
       this.payments
         .find({
           customer,
-          $or: [
-            { year: { $lt: year } },
-            { year, month: { $lte: month } },
-          ],
+          $or: [{ year: { $lt: year } }, { year, month: { $lte: month } }],
         })
         .catch(() => []),
-      this.entries.getEntityManager().getConnection().execute<
-        Array<{ id: string; d: string; name: string; amount: string | number }>
-      >(
-        `SELECT id, to_char(entry_date, 'YYYY-MM-DD') AS d, name, amount
+      this.entries
+        .getEntityManager()
+        .getConnection()
+        .execute<
+          Array<{
+            id: string;
+            d: string;
+            name: string;
+            amount: string | number;
+          }>
+        >(
+          `SELECT id, to_char(entry_date, 'YYYY-MM-DD') AS d, name, amount
            FROM other_item_entries WHERE cid = ? AND entry_date <= ? ORDER BY entry_date, created_at`,
-        [customer.cid, `${monthKey}-${String(daysInTargetMonth).padStart(2, '0')}`],
-      ),
+          [
+            customer.cid,
+            `${monthKey}-${String(daysInTargetMonth).padStart(2, '0')}`,
+          ],
+        ),
     ]);
 
     const cEntries: RawMilkRecord[] = (entriesList || []).map((e) => ({
@@ -1440,11 +1683,21 @@ export class CustomersService {
     }));
     // Other items count toward each month's bill as liters=0 records
     for (const r of otherRows) {
-      cEntries.push({ entryDate: r.d, liters: 0, price: 0, total: Number(r.amount) });
+      cEntries.push({
+        entryDate: r.d,
+        liters: 0,
+        price: 0,
+        total: Number(r.amount),
+      });
     }
     const monthItems: OtherItem[] = otherRows
       .filter((r) => r.d.startsWith(monthKey))
-      .map((r) => ({ id: r.id, entryDate: r.d, name: r.name, amount: Number(r.amount) }));
+      .map((r) => ({
+        id: r.id,
+        entryDate: r.d,
+        name: r.name,
+        amount: Number(r.amount),
+      }));
 
     const cPayments = (paymentsList || []).map((p) => ({
       year: p.year,
@@ -1500,6 +1753,8 @@ export class CustomersService {
     };
   }
 
+  /** Customer id from an entity, a reference or a plain id.
+   */
   private extractCustomerId(customer: any): string {
     if (!customer) return '';
     if (typeof customer === 'string') return customer;
@@ -1513,6 +1768,8 @@ export class CustomersService {
     return String(customer);
   }
 
+  /** Payment as sent to the app.
+   */
   private serializePayment(payment: PaymentEntry) {
     return {
       id: payment.pid,
@@ -1523,19 +1780,19 @@ export class CustomersService {
       receivedAmount: Number(payment.receivedAmount),
       note: payment.note ?? '',
       receivedDate: payment.receivedDate
-        ? (payment.receivedDate instanceof Date
-            ? payment.receivedDate.toISOString()
-            : String(payment.receivedDate))
+        ? payment.receivedDate instanceof Date
+          ? payment.receivedDate.toISOString()
+          : String(payment.receivedDate)
         : null,
       createdAt: payment.createdAt
-        ? (payment.createdAt instanceof Date
-            ? payment.createdAt.toISOString()
-            : String(payment.createdAt))
+        ? payment.createdAt instanceof Date
+          ? payment.createdAt.toISOString()
+          : String(payment.createdAt)
         : null,
       updatedAt: payment.updatedAt
-        ? (payment.updatedAt instanceof Date
-            ? payment.updatedAt.toISOString()
-            : String(payment.updatedAt))
+        ? payment.updatedAt instanceof Date
+          ? payment.updatedAt.toISOString()
+          : String(payment.updatedAt)
         : null,
     };
   }

@@ -1,3 +1,4 @@
+// Razorpay orders and payments; applies paid plans and top-ups.
 import {
   BadGatewayException,
   BadRequestException,
@@ -30,6 +31,8 @@ import {
 
 const ORDERS_URL = 'https://api.razorpay.com/v1/orders';
 
+/** Razorpay orders, payment checks, and applying plans and top-ups.
+ */
 @Injectable()
 export class PaymentsService {
   private readonly log = new Logger('Payments');
@@ -47,6 +50,8 @@ export class PaymentsService {
     return { selection: s, ...upgradeQuote(d.plan!, s) };
   }
 
+  /** Prices the selection on the server and creates a Razorpay order.
+   */
   async createOrder(userId: string, body: unknown) {
     const s = this.selection(body);
     const { keyId, keySecret } = this.keys();
@@ -54,8 +59,12 @@ export class PaymentsService {
     const q = upgradeQuote(d.plan!, s);
     if (q.blocked) throw new BadRequestException(q.blocked);
     const amount = Math.round(q.payNow * 100); // paise, after the current plan's credit
-    if (!Number.isInteger(amount) || amount < 100) throw new BadRequestException('Amount must be at least ₹1');
-    const [{ n }] = await this.conn().execute('SELECT count(*)::int AS n FROM customers WHERE did = ? AND is_active', [d.did]);
+    if (!Number.isInteger(amount) || amount < 100)
+      throw new BadRequestException('Amount must be at least ₹1');
+    const [{ n }] = await this.conn().execute(
+      'SELECT count(*)::int AS n FROM customers WHERE did = ? AND is_active',
+      [d.did],
+    );
     if (n > selectionCustomers(s))
       throw new BadRequestException(
         `You have ${n} customers but this plan allows ${selectionCustomers(s)}. Choose a bigger plan.`,
@@ -66,13 +75,25 @@ export class PaymentsService {
       amount,
       currency: 'INR',
       receipt,
-      notes: { did: d.did, tier: s.tier, periodMonths: String(s.periodMonths), credit: String(q.credit) },
+      notes: {
+        did: d.did,
+        tier: s.tier,
+        periodMonths: String(s.periodMonths),
+        credit: String(q.credit),
+      },
     });
     await this.conn().execute(
       'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',
       [order.id, d.did, amount, JSON.stringify(s)],
     );
-    return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName };
+    return {
+      order_id: order.id,
+      amount,
+      currency: 'INR',
+      key_id: keyId,
+      receipt,
+      dairy_name: d.dairyName,
+    };
   }
 
   /** Razorpay order for extra messages this month (₹0.25 each), on an active plan or trial. */
@@ -82,7 +103,9 @@ export class PaymentsService {
     const { keyId, keySecret } = this.keys();
     const d = await this.distributorFor(userId);
     if (planSummary(d.plan!).status === 'expired')
-      throw new BadRequestException('Your plan has ended. Renew it first, then buy extra messages.');
+      throw new BadRequestException(
+        'Your plan has ended. Renew it first, then buy extra messages.',
+      );
     const { price } = quoteTopup(messages);
     const amount = Math.round(price * 100); // paise
     const receipt = `topup_${Date.now()}`;
@@ -96,7 +119,15 @@ export class PaymentsService {
       'INSERT INTO plan_payments (order_id, did, amount, selection) VALUES (?, ?, ?, CAST(? AS jsonb))',
       [order.id, d.did, amount, JSON.stringify({ topup: messages })],
     );
-    return { order_id: order.id, amount, currency: 'INR', key_id: keyId, receipt, dairy_name: d.dairyName, messages };
+    return {
+      order_id: order.id,
+      amount,
+      currency: 'INR',
+      key_id: keyId,
+      receipt,
+      dairy_name: d.dairyName,
+      messages,
+    };
   }
 
   /** This account's purchases (plans and extra messages), newest first. Never another account's. */
@@ -119,12 +150,18 @@ export class PaymentsService {
 
   /** Only the test (dev) server allows a plan reset; the live server never does. */
   private resetAllowed() {
-    return this.config.get<string>('APP_ENV') === 'development' || this.config.get<string>('RENDER') === 'true';
+    return (
+      this.config.get<string>('APP_ENV') === 'development' ||
+      this.config.get<string>('RENDER') === 'true'
+    );
   }
 
   /** Test helper: clears the plan and restarts the free trial, so purchases can be tried again. */
   async resetForTesting(userId: string) {
-    if (!this.resetAllowed()) throw new ForbiddenException('Plan reset is only available on the test server.');
+    if (!this.resetAllowed())
+      throw new ForbiddenException(
+        'Plan reset is only available on the test server.',
+      );
     const d = await this.distributorFor(userId);
     resetPlan(d.plan!);
     await this.distributors.getEntityManager().flush();
@@ -132,12 +169,20 @@ export class PaymentsService {
     return { success: true, plan: planSummary(d.plan!) };
   }
 
+  /** Checks the payment signature, then applies the plan or top-up once.
+   */
   async verifyPayment(userId: string, body: any) {
     const orderId = body?.razorpay_order_id;
     const paymentId = body?.razorpay_payment_id;
     const signature = body?.razorpay_signature;
-    if (![orderId, paymentId, signature].every((v) => typeof v === 'string' && v.length > 0))
-      throw new BadRequestException('razorpay_payment_id, razorpay_order_id and razorpay_signature are required');
+    if (
+      ![orderId, paymentId, signature].every(
+        (v) => typeof v === 'string' && v.length > 0,
+      )
+    )
+      throw new BadRequestException(
+        'razorpay_payment_id, razorpay_order_id and razorpay_signature are required',
+      );
     const { keySecret } = this.keys();
     if (!signatureValid(orderId, paymentId, signature, keySecret))
       throw new BadRequestException('Payment signature mismatch');
@@ -146,7 +191,10 @@ export class PaymentsService {
     const paid = await this.markPaid(orderId, paymentId, d.did);
     if (paid) return { success: true, plan: planSummary(paid.plan!) };
     // Already applied (by the webhook or an earlier verify): just return the plan.
-    const known = await this.conn().execute('SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?', [orderId, d.did]);
+    const known = await this.conn().execute(
+      'SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?',
+      [orderId, d.did],
+    );
     if (!known.length) throw new BadRequestException('Unknown order');
     await this.distributors.getEntityManager().refresh(d.plan!);
     return { success: true, plan: planSummary(d.plan!) };
@@ -156,18 +204,29 @@ export class PaymentsService {
    * Razorpay `order.paid` webhook: turns the plan on even when the app was closed
    * or offline right after paying. Non-2xx makes Razorpay retry for 24h.
    */
-  async handleWebhook(raw: Buffer | undefined, signature: string | undefined, body: any) {
+  async handleWebhook(
+    raw: Buffer | undefined,
+    signature: string | undefined,
+    body: any,
+  ) {
     const secret = this.config.get<string>('RAZORPAY_WEBHOOK_SECRET');
     if (!secret) {
-      this.log.error('Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET is not set');
+      this.log.error(
+        'Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET is not set',
+      );
       throw new ServiceUnavailableException('webhook not configured');
     }
-    if (!raw || typeof signature !== 'string' || !hmacValid(raw, signature, secret))
+    if (
+      !raw ||
+      typeof signature !== 'string' ||
+      !hmacValid(raw, signature, secret)
+    )
       throw new BadRequestException('Invalid webhook signature');
     if (body?.event !== 'order.paid') return { ok: true };
     const orderId = body?.payload?.order?.entity?.id;
     const paymentId = body?.payload?.payment?.entity?.id;
-    if (typeof orderId !== 'string' || typeof paymentId !== 'string') return { ok: true };
+    if (typeof orderId !== 'string' || typeof paymentId !== 'string')
+      return { ok: true };
     await this.markPaid(orderId, paymentId);
     return { ok: true };
   }
@@ -176,15 +235,26 @@ export class PaymentsService {
    * Marks the order paid and applies its plan in one transaction, exactly once.
    * Returns the updated distributor, or null when the order is unknown or already applied.
    */
-  private async markPaid(orderId: string, paymentId: string, did?: string): Promise<Distributor | null> {
+  private async markPaid(
+    orderId: string,
+    paymentId: string,
+    did?: string,
+  ): Promise<Distributor | null> {
     return this.distributors.getEntityManager().transactional(async (em) => {
-      const rows: { did: string; selection: PlanSelection & { topup?: number } }[] = await em.execute(
+      const rows: {
+        did: string;
+        selection: PlanSelection & { topup?: number };
+      }[] = await em.execute(
         `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now(), updated_at = now()
          WHERE order_id = ? AND status = 'created'${did ? ' AND did = ?' : ''} RETURNING did, selection`,
         did ? [paymentId, orderId, did] : [paymentId, orderId],
       );
       if (!rows.length) return null;
-      const d = await em.findOneOrFail(Distributor, { did: rows[0].did }, { refresh: true });
+      const d = await em.findOneOrFail(
+        Distributor,
+        { did: rows[0].did },
+        { refresh: true },
+      );
       const sel = rows[0].selection;
       // Same table and flow for plans and top-ups; a top-up row stores { topup: messages }.
       if (sel.topup) applyTopup(d.plan!, sel.topup);
@@ -197,6 +267,8 @@ export class PaymentsService {
     });
   }
 
+  /** Parses a plan selection or throws 400.
+   */
   private selection(body: unknown) {
     const s = parseSelection(body);
     if (typeof s === 'string') throw new BadRequestException(s);
@@ -207,7 +279,10 @@ export class PaymentsService {
   private keys() {
     const keyId = this.config.get<string>('RAZORPAY_KEY_ID');
     const keySecret = this.config.get<string>('RAZORPAY_KEY_SECRET');
-    const missing = [!keyId && 'RAZORPAY_KEY_ID', !keySecret && 'RAZORPAY_KEY_SECRET'].filter(Boolean);
+    const missing = [
+      !keyId && 'RAZORPAY_KEY_ID',
+      !keySecret && 'RAZORPAY_KEY_SECRET',
+    ].filter(Boolean);
     if (missing.length) {
       this.log.error(`Razorpay misconfigured: missing ${missing.join(', ')}`);
       throw new InternalServerErrorException('payment provider misconfigured');
@@ -216,49 +291,75 @@ export class PaymentsService {
   }
 
   /** Create a Razorpay order. Retries timeouts/5xx twice with backoff; never retries a 4xx. */
-  private async razorpayOrder(keyId: string, keySecret: string, payload: object): Promise<{ id: string }> {
+  private async razorpayOrder(
+    keyId: string,
+    keySecret: string,
+    payload: object,
+  ): Promise<{ id: string }> {
     const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
     for (let attempt = 0; ; attempt++) {
       let res: Response | null = null;
       try {
         res = await fetch(ORDERS_URL, {
           method: 'POST',
-          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: `Basic ${auth}`,
+            'Content-Type': 'application/json',
+          },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(10_000),
         });
       } catch (err) {
-        this.log.warn(`Razorpay order request failed (${(err as Error).name}), attempt ${attempt + 1}`);
+        this.log.warn(
+          `Razorpay order request failed (${(err as Error).name}), attempt ${attempt + 1}`,
+        );
       }
       if (res && res.status < 500) {
         const data: any = await res.json().catch(() => ({}));
         if (res.status === 401) {
-          this.log.error('Razorpay rejected the API keys (401): check RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET');
-          throw new InternalServerErrorException('payment provider misconfigured');
+          this.log.error(
+            'Razorpay rejected the API keys (401): check RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET',
+          );
+          throw new InternalServerErrorException(
+            'payment provider misconfigured',
+          );
         }
         if (!res.ok) {
-          const description = data?.error?.description ?? 'Payment order was rejected';
-          this.log.warn(`Razorpay order ${res.status} ${data?.error?.code ?? ''}: ${description}`);
+          const description =
+            data?.error?.description ?? 'Payment order was rejected';
+          this.log.warn(
+            `Razorpay order ${res.status} ${data?.error?.code ?? ''}: ${description}`,
+          );
           throw new BadRequestException(description);
         }
         if (!data?.id) {
           this.log.error('Razorpay order response had no id');
-          throw new BadGatewayException('Payment provider returned an invalid order');
+          throw new BadGatewayException(
+            'Payment provider returned an invalid order',
+          );
         }
         return data;
       }
-      if (res) this.log.warn(`Razorpay order ${res.status}, attempt ${attempt + 1}`);
-      if (attempt >= 2) throw new ServiceUnavailableException('Payment service is busy, please try again');
+      if (res)
+        this.log.warn(`Razorpay order ${res.status}, attempt ${attempt + 1}`);
+      if (attempt >= 2)
+        throw new ServiceUnavailableException(
+          'Payment service is busy, please try again',
+        );
       await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
     }
   }
 
+  /** The user's distributor, or throws 404.
+   */
   private async distributorFor(userId: string) {
     const d = await this.distributors.findOne({ user: { uid: userId } });
     if (!d) throw new NotFoundException('Distributor account not found');
     return d;
   }
 
+  /** Raw SQL connection.
+   */
   private conn() {
     return this.distributors.getEntityManager().getConnection();
   }

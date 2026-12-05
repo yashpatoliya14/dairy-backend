@@ -1,3 +1,4 @@
+// Customers module: customers, milk entries, payments and bills.
 import { Module } from '@nestjs/common';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { AuthModule } from '../auth/auth.module.js';
@@ -12,10 +13,18 @@ import { DistributorsModule } from '../distributors/distributors.module.js';
 import { CustomersController } from './customers.controller.js';
 import { CustomersService } from './customers.service.js';
 
+/** Customers, milk entries, payments and bills.
+ */
 @Module({
   imports: [
     AuthModule,
-    MikroOrmModule.forFeature([Customer, Distributor, User, MilkEntry, PaymentEntry]),
+    MikroOrmModule.forFeature([
+      Customer,
+      Distributor,
+      User,
+      MilkEntry,
+      PaymentEntry,
+    ]),
     SettingsModule,
     WhatsAppModule,
     DistributorsModule,

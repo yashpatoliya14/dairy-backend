@@ -15,6 +15,8 @@ import { Type } from 'class-transformer';
 
 const phonePattern = /^[+]?[1-9]\d{7,14}$/;
 
+/** Body of POST /whatsapp/send-text.
+ */
 export class SendTextMessageRequest {
   @IsString()
   @Matches(phonePattern)
@@ -24,6 +26,8 @@ export class SendTextMessageRequest {
   message!: string;
 }
 
+/** Body of POST /whatsapp/send-template.
+ */
 export class SendTemplateMessageRequest {
   @IsString()
   @Matches(phonePattern)
@@ -42,6 +46,8 @@ export class SendTemplateMessageRequest {
   bodyParameters?: string[];
 }
 
+/** One day's milk in a weekly or bi-weekly bill.
+ */
 export class BillDayRequest {
   @IsString()
   @Matches(/^[\d\- /.A-Za-z]{1,12}$/)
@@ -54,6 +60,8 @@ export class BillDayRequest {
   amount!: number;
 }
 
+/** Body of POST /whatsapp/send-bill.
+ */
 export class SendBillMessageRequest {
   @IsString()
   @Matches(phonePattern)
@@ -166,6 +174,8 @@ export class SendBillMessageRequest {
   languageCode?: string;
 }
 
+/** One recipient of a bulk send.
+ */
 export class BulkCustomerRequest {
   @IsString()
   @Matches(phonePattern)
@@ -175,6 +185,8 @@ export class BulkCustomerRequest {
   name!: string;
 }
 
+/** Body of POST /whatsapp/send-bulk.
+ */
 export class BulkTemplateMessageDto {
   @IsArray()
   @ValidateNested({ each: true })
@@ -189,6 +201,8 @@ export class BulkTemplateMessageDto {
   languageCode?: string;
 }
 
+/** Body of POST /whatsapp/daily-message-status.
+ */
 export class UpdateDailyMessageStatusDto {
   @IsString()
   @IsNotEmpty()
@@ -215,6 +229,8 @@ export class UpdateDailyMessageStatusDto {
   errorMessage?: string;
 }
 
+/** Body of POST /whatsapp/send-daily-entry.
+ */
 export class SendDailyEntryDto {
   @IsString()
   @IsNotEmpty()
@@ -234,6 +250,8 @@ export class SendDailyEntryDto {
   language?: 'en' | 'hi' | 'gu';
 }
 
+/** Body of POST /whatsapp/send-daily-entry-bulk.
+ */
 export class SendDailyEntryBulkDto {
   @IsArray()
   @IsString({ each: true })
@@ -248,4 +266,3 @@ export class SendDailyEntryBulkDto {
   @IsIn(['en', 'hi', 'gu'])
   language?: 'en' | 'hi' | 'gu';
 }
-

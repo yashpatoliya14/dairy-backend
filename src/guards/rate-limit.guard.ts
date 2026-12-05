@@ -26,7 +26,11 @@ export class RateLimiter {
   private readonly hits = new Map<string, number[]>();
 
   /** Records a hit; returns 0 when allowed, else the milliseconds until the next one is allowed. */
-  hit(key: string, rule: Pick<RateRule, 'limit' | 'windowMs'>, now = Date.now()): number {
+  hit(
+    key: string,
+    rule: Pick<RateRule, 'limit' | 'windowMs'>,
+    now = Date.now(),
+  ): number {
     const since = now - rule.windowMs;
     const list = (this.hits.get(key) ?? []).filter((t) => t > since);
     if (list.length >= rule.limit) {
@@ -39,11 +43,16 @@ export class RateLimiter {
     return 0;
   }
 
+  /** Drops expired counters so memory stays small.
+   */
   private sweep(now: number) {
     // Drop keys idle for over an hour (no window here is longer).
-    for (const [k, v] of this.hits) if (!v.length || v[v.length - 1] < now - 60 * MIN) this.hits.delete(k);
+    for (const [k, v] of this.hits)
+      if (!v.length || v[v.length - 1] < now - 60 * MIN) this.hits.delete(k);
   }
 
+  /** Clears all counters (used by tests).
+   */
   reset() {
     this.hits.clear();
   }
@@ -56,7 +65,12 @@ export function clientIp(req: Request): string {
   return first || req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
-function identity(req: Request & { user?: { sub?: string } }, by: RateRule['by']): string | null {
+/** Key to count requests by: client IP or signed-in user.
+ */
+function identity(
+  req: Request & { user?: { sub?: string } },
+  by: RateRule['by'],
+): string | null {
   if (by === 'ip') return clientIp(req);
   if (by === 'user') return req.user?.sub ?? null;
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -64,25 +78,42 @@ function identity(req: Request & { user?: { sub?: string } }, by: RateRule['by']
   return typeof id === 'string' && id.trim() ? id.trim().toLowerCase() : null;
 }
 
+/** Rejects requests over the route's @RateLimit rules with 429.
+ */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   static readonly limiter = new RateLimiter();
 
   constructor(private readonly reflector: Reflector) {}
 
+  /** Counts the request against each rule; throws 429 when over.
+   */
   canActivate(context: ExecutionContext): boolean {
-    const rules = this.reflector.get<RateRule[]>(RULES, context.getHandler()) ?? [];
+    const rules =
+      this.reflector.get<RateRule[]>(RULES, context.getHandler()) ?? [];
     const req = context.switchToHttp().getRequest<Request>();
     const route = `${context.getClass().name}.${context.getHandler().name}`;
     for (const rule of rules) {
       const id = identity(req, rule.by);
       if (!id) continue;
-      const wait = RateLimitGuard.limiter.hit(`${route}:${rule.by}:${id}`, rule);
+      const wait = RateLimitGuard.limiter.hit(
+        `${route}:${rule.by}:${id}`,
+        rule,
+      );
       if (wait > 0) {
         const seconds = Math.ceil(wait / 1000);
-        context.switchToHttp().getResponse<Response>().setHeader?.('Retry-After', String(seconds));
-        const when = seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`;
-        throw new HttpException(`Too many attempts. Please try again in ${when}.`, HttpStatus.TOO_MANY_REQUESTS);
+        context
+          .switchToHttp()
+          .getResponse<Response>()
+          .setHeader?.('Retry-After', String(seconds));
+        const when =
+          seconds < 90
+            ? `${seconds} seconds`
+            : `${Math.ceil(seconds / 60)} minutes`;
+        throw new HttpException(
+          `Too many attempts. Please try again in ${when}.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
       }
     }
     return true;
@@ -90,7 +121,8 @@ export class RateLimitGuard implements CanActivate {
 }
 
 /** Limits a route; put it after the auth guard so `by: 'user'` sees the caller. */
-export const RateLimit = (...rules: RateRule[]) => applyDecorators(SetMetadata(RULES, rules), UseGuards(RateLimitGuard));
+export const RateLimit = (...rules: RateRule[]) =>
+  applyDecorators(SetMetadata(RULES, rules), UseGuards(RateLimitGuard));
 
 export const Limits = {
   /** Password login: brute force per account, and per IP across accounts. */

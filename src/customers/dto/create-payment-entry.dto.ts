@@ -1,5 +1,15 @@
-import { IsDateString, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
+/** Body of POST /customers/:id/payments.
+ */
 export class CreatePaymentEntryDto {
   @IsInt()
   @Min(2000)

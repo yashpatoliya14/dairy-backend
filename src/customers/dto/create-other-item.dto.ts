@@ -1,5 +1,13 @@
 import { Transform } from 'class-transformer';
-import { IsDateString, IsNotEmpty, IsNumber, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsNotEmpty,
+  IsNumber,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 /** A non-milk item a customer bought (ghee, paneer, curd...) billed with the month. */
 export class CreateOtherItemDto {

@@ -1,12 +1,8 @@
-import {
-  IsIn,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Min,
-} from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { IsCustomerPhoneNumber } from './customer-phone.validator.js';
 
+/** Body of PATCH /customers/:id.
+ */
 export class UpdateCustomerDto {
   @IsOptional()
   @IsString()

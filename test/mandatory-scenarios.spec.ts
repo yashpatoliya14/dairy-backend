@@ -83,7 +83,11 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
     };
 
     jwtService = {
-      sign: vi.fn().mockImplementation((payload) => `signed-jwt-${payload.sub}-${payload.role}`),
+      sign: vi
+        .fn()
+        .mockImplementation(
+          (payload) => `signed-jwt-${payload.sub}-${payload.role}`,
+        ),
       verify: vi.fn(),
     };
 
@@ -93,14 +97,21 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
     settingsService = {
       get: vi.fn().mockResolvedValue({ defaultPrice: 60, defaultLiters: 1.5 }),
-      valuesFor: vi.fn().mockResolvedValue({ defaultPrice: 60, defaultLiters: 1.5 }),
+      valuesFor: vi
+        .fn()
+        .mockResolvedValue({ defaultPrice: 60, defaultLiters: 1.5 }),
     };
 
     whatsappService = {
       getDailySummary: vi.fn().mockResolvedValue({ totalCustomers: 5 }),
     };
 
-    authService = new AuthService(usersRepo, distributorsRepo, jwtService, mailService);
+    authService = new AuthService(
+      usersRepo,
+      distributorsRepo,
+      jwtService,
+      mailService,
+    );
     distributorsService = new DistributorsService(
       distributorsRepo,
       customersRepo,
@@ -210,9 +221,7 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
         password: 'RandomPassword123',
       }),
     ).rejects.toThrow(
-      new UnauthorizedException(
-        'Invalid email or password. Please try again.',
-      ),
+      new UnauthorizedException('Invalid email or password. Please try again.'),
     );
   });
 
@@ -328,8 +337,22 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
     } as Distributor;
 
     const myCustomers = [
-      { cid: 'cust-1', name: 'Ramesh', uniqueNumber: '1', liters: 2.0, price: 60, distributor: distRecord },
-      { cid: 'cust-2', name: 'Suresh', uniqueNumber: '2', liters: 1.0, price: 60, distributor: distRecord },
+      {
+        cid: 'cust-1',
+        name: 'Ramesh',
+        uniqueNumber: '1',
+        liters: 2.0,
+        price: 60,
+        distributor: distRecord,
+      },
+      {
+        cid: 'cust-2',
+        name: 'Suresh',
+        uniqueNumber: '2',
+        liters: 1.0,
+        price: 60,
+        distributor: distRecord,
+      },
     ] as Customer[];
 
     usersRepo.findOne.mockResolvedValue(distUser);
@@ -345,8 +368,15 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
   // Scenario 10: Distributor accesses another distributor's customers
   it("Scenario 10: Distributor accesses another distributor's customers -> ACCESS DENIED", async () => {
-    const distUser1 = { uid: 'dist-user-1', role: UserRole.DISTRIBUTOR } as User;
-    const distRecord1 = { did: 'dist-did-1', dairyName: 'Dairy 1', user: distUser1 } as Distributor;
+    const distUser1 = {
+      uid: 'dist-user-1',
+      role: UserRole.DISTRIBUTOR,
+    } as User;
+    const distRecord1 = {
+      did: 'dist-did-1',
+      dairyName: 'Dairy 1',
+      user: distUser1,
+    } as Distributor;
 
     usersRepo.findOne.mockResolvedValue(distUser1);
     distributorsRepo.findOne.mockResolvedValue(distRecord1);
@@ -366,14 +396,26 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
         did: 'did-1',
         dairyName: 'Haresh Dairy',
         isActive: true,
-        user: { uid: 'u-1', name: 'Haresh', email: 'haresh@dairy.com', phoneNumber: '9100000000', isActive: true },
+        user: {
+          uid: 'u-1',
+          name: 'Haresh',
+          email: 'haresh@dairy.com',
+          phoneNumber: '9100000000',
+          isActive: true,
+        },
         plan: {},
       },
       {
         did: 'did-2',
         dairyName: 'Yash Dairy',
         isActive: true,
-        user: { uid: 'u-2', name: 'Yash', email: 'yash@dairy.com', phoneNumber: '9200000000', isActive: true },
+        user: {
+          uid: 'u-2',
+          name: 'Yash',
+          email: 'yash@dairy.com',
+          phoneNumber: '9200000000',
+          isActive: true,
+        },
         plan: {},
       },
     ];
@@ -410,7 +452,14 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
     distributorsRepo.findOne.mockResolvedValue(mockDistributor);
     customersRepo.find.mockResolvedValue([
-      { cid: 'c-1', name: 'Customer A', uniqueNumber: '1', liters: 2, price: 60, isActive: true },
+      {
+        cid: 'c-1',
+        name: 'Customer A',
+        uniqueNumber: '1',
+        liters: 2,
+        price: 60,
+        isActive: true,
+      },
     ]);
     milkEntriesRepo.find.mockResolvedValue([
       { eid: 'e-1', liters: 15, total: 900 },
@@ -447,7 +496,9 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
       },
     ]);
 
-    const res = await distributorsService.listCustomers({ distributorId: 'did-1' });
+    const res = await distributorsService.listCustomers({
+      distributorId: 'did-1',
+    });
 
     expect(res).toHaveLength(1);
     expect(res[0].name).toBe('Ramesh Patel');
@@ -473,8 +524,20 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
     customersRepo.findOne.mockResolvedValue(mockCustomer);
     milkEntriesRepo.find.mockResolvedValue([
-      { eid: 'e-1', entryDate: new Date('2026-11-20'), liters: 2, price: 65, total: 130 },
-      { eid: 'e-2', entryDate: new Date('2026-11-21'), liters: 2, price: 65, total: 130 },
+      {
+        eid: 'e-1',
+        entryDate: new Date('2026-11-20'),
+        liters: 2,
+        price: 65,
+        total: 130,
+      },
+      {
+        eid: 'e-2',
+        entryDate: new Date('2026-11-21'),
+        liters: 2,
+        price: 65,
+        total: 130,
+      },
     ]);
     paymentEntriesRepo.find.mockResolvedValue([]);
 
@@ -505,10 +568,23 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
     customersRepo.findOne.mockResolvedValue(mockCustomer);
     milkEntriesRepo.find.mockResolvedValue([
-      { eid: 'e-1', entryDate: new Date('2026-11-05'), liters: 10, price: 60, total: 600 },
+      {
+        eid: 'e-1',
+        entryDate: new Date('2026-11-05'),
+        liters: 10,
+        price: 60,
+        total: 600,
+      },
     ]);
     paymentEntriesRepo.find.mockResolvedValue([
-      { pid: 'p-1', year: 2026, month: 11, billAmount: 600, receivedAmount: 600, receivedDate: new Date('2026-11-06') },
+      {
+        pid: 'p-1',
+        year: 2026,
+        month: 11,
+        billAmount: 600,
+        receivedAmount: 600,
+        receivedDate: new Date('2026-11-06'),
+      },
     ]);
 
     const details = await distributorsService.getCustomerDetails('cid-1');
@@ -532,7 +608,12 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
         note: 'UPI Payment',
         receivedDate: new Date('2026-11-15'),
         createdAt: new Date('2026-11-15T10:00:00Z'),
-        customer: { cid: 'c-1', name: 'Kishan Patel', uniqueNumber: '1', phoneNumber: '9870000000' },
+        customer: {
+          cid: 'c-1',
+          name: 'Kishan Patel',
+          uniqueNumber: '1',
+          phoneNumber: '9870000000',
+        },
         distributor: { did: 'd-1', dairyName: 'Amul Dairy' },
       },
     ]);

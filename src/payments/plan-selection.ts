@@ -29,11 +29,18 @@ export interface PlanSelection {
 export function parseSelection(b: any): PlanSelection | string {
   const tier = b?.tier;
   const periodMonths = Number(b?.periodMonths ?? 1);
-  if (tier !== 'custom' && !isFixedTier(tier)) return 'tier must be starter, standard or custom';
-  if (!TIER_PERIODS.includes(periodMonths) || !PLAN_PERIODS[periodMonths]) return 'periodMonths must be 1 or 12';
+  if (tier !== 'custom' && !isFixedTier(tier))
+    return 'tier must be starter, standard or custom';
+  if (!TIER_PERIODS.includes(periodMonths) || !PLAN_PERIODS[periodMonths])
+    return 'periodMonths must be 1 or 12';
   if (isFixedTier(tier)) return { tier, periodMonths, customers: null };
   const n = b?.customers;
-  if (!Number.isInteger(n) || n < CUSTOM_MIN_CUSTOMERS || n > PLAN_MAX_CUSTOMERS || n % CUSTOM_STEP !== 0)
+  if (
+    !Number.isInteger(n) ||
+    n < CUSTOM_MIN_CUSTOMERS ||
+    n > PLAN_MAX_CUSTOMERS ||
+    n % CUSTOM_STEP !== 0
+  )
     return `Custom plans are for ${CUSTOM_MIN_CUSTOMERS}, ${CUSTOM_MIN_CUSTOMERS + CUSTOM_STEP}, ${CUSTOM_MIN_CUSTOMERS + 2 * CUSTOM_STEP}... customers (steps of ${CUSTOM_STEP}).`;
   return { tier, periodMonths, customers: n };
 }
@@ -46,26 +53,47 @@ export function parseTopup(b: any): number | string {
   return n;
 }
 
-export const quoteTopup = (messages: number) => ({ messages, price: topupPrice(messages) });
+/** Price of a message top-up.
+ */
+export const quoteTopup = (messages: number) => ({
+  messages,
+  price: topupPrice(messages),
+});
 
+/** Price of a plan selection.
+ */
 export function quoteSelection(s: PlanSelection) {
-  return isFixedTier(s.tier) ? tierPrice(s.tier, s.periodMonths) : planPrice(s.customers!, s.periodMonths);
+  return isFixedTier(s.tier)
+    ? tierPrice(s.tier, s.periodMonths)
+    : planPrice(s.customers!, s.periodMonths);
 }
 
-const TIER_RANK: Record<PlanTier, number> = { starter: 1, standard: 2, custom: 3 };
+const TIER_RANK: Record<PlanTier, number> = {
+  starter: 1,
+  standard: 2,
+  custom: 3,
+};
 
 /**
  * Why a distributor on an active paid plan cannot buy `s`, or null. Plans only go up:
  * no lower tier, no monthly while on yearly, and Custom never below the current customers.
  */
-export function downgradeReason(d: PlanFields, s: PlanSelection, now = new Date()): string | null {
+export function downgradeReason(
+  d: PlanFields,
+  s: PlanSelection,
+  now = new Date(),
+): string | null {
   const cur = planSummary(d, now);
   if (cur.status !== 'active' || !cur.tier) return null;
   if (TIER_RANK[s.tier] < TIER_RANK[cur.tier])
     return 'You are on a higher plan. You can switch to a lower plan after it ends.';
   if (s.periodMonths < cur.periodMonths)
     return 'You are on a yearly plan. You can choose another yearly plan, or monthly after it ends.';
-  if (s.tier === 'custom' && cur.tier === 'custom' && selectionCustomers(s) < (cur.customers ?? 0))
+  if (
+    s.tier === 'custom' &&
+    cur.tier === 'custom' &&
+    selectionCustomers(s) < (cur.customers ?? 0)
+  )
     return `Choose at least ${cur.customers} customers, the size of your current plan.`;
   return null;
 }
@@ -99,7 +127,11 @@ export function unusedPlanMessages(d: PlanFields, now = new Date()): number {
 }
 
 /** What `s` costs this distributor now: the price, the credit for the current plan, and what to pay. */
-export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) {
+export function upgradeQuote(
+  d: PlanFields,
+  s: PlanSelection,
+  now = new Date(),
+) {
   const q = quoteSelection(s);
   const blocked = downgradeReason(d, s, now);
   const credit = blocked ? 0 : Math.min(upgradeCredit(d, now), q.periodPrice);
@@ -108,7 +140,11 @@ export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) 
     ...q,
     credit,
     payNow,
-    blocked: blocked ?? (payNow < 1 ? 'Your current plan already covers this. Choose a bigger plan.' : null),
+    blocked:
+      blocked ??
+      (payNow < 1
+        ? 'Your current plan already covers this. Choose a bigger plan.'
+        : null),
   };
 }
 
@@ -129,7 +165,8 @@ export function applyTopup(d: PlanFields, messages: number) {
 }
 
 /** Messages a plan gives: 1 per customer per month of the period. */
-export const selectionMessages = (s: PlanSelection) => selectionCustomers(s) * s.periodMonths;
+export const selectionMessages = (s: PlanSelection) =>
+  selectionCustomers(s) * s.periodMonths;
 
 /** Adds a plan's messages to the balance (unused ones carry over) and starts counting use afresh. */
 export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
@@ -142,10 +179,17 @@ export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
  * date is simply purchase date + 1 month (or + 1 year). Unused days of an older plan are not
  * carried over (product decision: a predictable renewal date).
  */
-export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()) {
+export function applySelection(
+  d: PlanFields,
+  s: PlanSelection,
+  now = new Date(),
+) {
   const start = now;
   // The upgrade credit already paid back the old plan's unused share, so its messages go too.
-  d.messagesLeft = Math.max(0, (d.messagesLeft ?? 0) - unusedPlanMessages(d, now));
+  d.messagesLeft = Math.max(
+    0,
+    (d.messagesLeft ?? 0) - unusedPlanMessages(d, now),
+  );
   d.planTier = s.tier;
   d.planCustomers = selectionCustomers(s);
   d.planPeriodMonths = s.periodMonths;
@@ -154,15 +198,25 @@ export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()
 }
 
 /** Hex HMAC-SHA256 of `payload` with `secret`, compared in constant time. */
-export function hmacValid(payload: string | Buffer, signature: string, secret: string) {
-  const expected = Buffer.from(createHmac('sha256', secret).update(payload).digest('hex'));
+export function hmacValid(
+  payload: string | Buffer,
+  signature: string,
+  secret: string,
+) {
+  const expected = Buffer.from(
+    createHmac('sha256', secret).update(payload).digest('hex'),
+  );
   const got = Buffer.from(signature);
   return expected.length === got.length && timingSafeEqual(expected, got);
 }
 
 /** Razorpay checkout signature: HMAC of "order_id|payment_id" with the key secret. */
-export const signatureValid = (orderId: string, paymentId: string, signature: string, secret: string) =>
-  hmacValid(`${orderId}|${paymentId}`, signature, secret);
+export const signatureValid = (
+  orderId: string,
+  paymentId: string,
+  signature: string,
+  secret: string,
+) => hmacValid(`${orderId}|${paymentId}`, signature, secret);
 
 /** Customers a selection allows. */
 export const selectionCustomers = (s: PlanSelection) =>

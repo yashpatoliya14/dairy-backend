@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+// Admin panel data about dairies and their customers.
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
@@ -6,7 +11,12 @@ import { Customer } from '../entities/customer.entity.js';
 import { User } from '../entities/user.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
-import { PLAN_MAX_CUSTOMERS, PLAN_PERIODS, isPlanCustomers, planSummary } from './plan.js';
+import {
+  PLAN_MAX_CUSTOMERS,
+  PLAN_PERIODS,
+  isPlanCustomers,
+  planSummary,
+} from './plan.js';
 import { grantPlanMessages } from '../payments/plan-selection.js';
 
 export interface UpdatePlanBody {
@@ -21,6 +31,8 @@ export interface CustomerFilterQuery {
   status?: 'active' | 'inactive' | 'all';
 }
 
+/** Admin panel data: dairies, customers, totals and plan changes.
+ */
 @Injectable()
 export class DistributorsService {
   constructor(
@@ -36,6 +48,8 @@ export class DistributorsService {
     private readonly paymentEntries: EntityRepository<PaymentEntry>,
   ) {}
 
+  /** All dairies with their plan and status.
+   */
   async listDistributors(
     search?: string,
     status?: 'active' | 'inactive' | 'all',
@@ -78,7 +92,7 @@ export class DistributorsService {
       const did =
         typeof cust.distributor === 'string'
           ? cust.distributor
-          : (cust.distributor as any)?.did ?? (cust.distributor as any)?.id;
+          : ((cust.distributor as any)?.did ?? (cust.distributor as any)?.id);
       if (!did) continue;
       const current = countsByDistributor.get(did) ?? { total: 0, active: 0 };
       current.total += 1;
@@ -118,6 +132,8 @@ export class DistributorsService {
     });
   }
 
+  /** Totals across all dairies: customers, milk, money received and due.
+   */
   async getStats() {
     const [allDistributors, allCustomers, allMilkEntries, allPayments] =
       await Promise.all([
@@ -166,7 +182,8 @@ export class DistributorsService {
       totalPaymentsReceived += Number(p.receivedAmount || 0);
     }
 
-    totalMilkLiters = Math.round((totalMilkLiters + Number.EPSILON) * 100) / 100;
+    totalMilkLiters =
+      Math.round((totalMilkLiters + Number.EPSILON) * 100) / 100;
     totalMilkValue = Math.round((totalMilkValue + Number.EPSILON) * 100) / 100;
     totalPaymentsReceived =
       Math.round((totalPaymentsReceived + Number.EPSILON) * 100) / 100;
@@ -211,6 +228,8 @@ export class DistributorsService {
     };
   }
 
+  /** One dairy with its customers and totals.
+   */
   async getDistributorDetails(did: string) {
     const distributor = await this.distributors.findOne(
       { did },
@@ -242,12 +261,14 @@ export class DistributorsService {
     }
 
     totalLiters = Math.round((totalLiters + Number.EPSILON) * 100) / 100;
-    totalMilkAmount = Math.round((totalMilkAmount + Number.EPSILON) * 100) / 100;
+    totalMilkAmount =
+      Math.round((totalMilkAmount + Number.EPSILON) * 100) / 100;
     totalPaymentsReceived =
       Math.round((totalPaymentsReceived + Number.EPSILON) * 100) / 100;
     const outstandingBalance =
-      Math.round((totalMilkAmount - totalPaymentsReceived + Number.EPSILON) * 100) /
-      100;
+      Math.round(
+        (totalMilkAmount - totalPaymentsReceived + Number.EPSILON) * 100,
+      ) / 100;
 
     const u = distributor.user;
 
@@ -301,6 +322,8 @@ export class DistributorsService {
     };
   }
 
+  /** One customer with entries, payments and monthly totals.
+   */
   async getCustomerDetails(cid: string) {
     const customer = await this.customers.findOne(
       { cid },
@@ -463,6 +486,8 @@ export class DistributorsService {
     };
   }
 
+  /** Recent payments across all dairies.
+   */
   async getTransactions() {
     const payments = await this.paymentEntries.find(
       {},
@@ -537,6 +562,8 @@ export class DistributorsService {
     };
   }
 
+  /** Activates or deactivates a dairy.
+   */
   async updateStatus(did: string, isActive: boolean) {
     const distributor = await this.distributors.findOne(
       { did },
@@ -575,10 +602,14 @@ export class DistributorsService {
     };
   }
 
+  /** Sets a dairy's plan; a new period grants its messages.
+   */
   async updatePlan(did: string, body: UpdatePlanBody) {
     const customers = body?.customers ?? null;
     if (customers !== null && !isPlanCustomers(customers)) {
-      throw new BadRequestException(`customers must be a whole number from 1 to ${PLAN_MAX_CUSTOMERS} or null`);
+      throw new BadRequestException(
+        `customers must be a whole number from 1 to ${PLAN_MAX_CUSTOMERS} or null`,
+      );
     }
     const distributor = await this.distributors.findOne({ did });
     if (!distributor) {
@@ -586,7 +617,9 @@ export class DistributorsService {
     }
     const periodMonths = body.periodMonths ?? 1;
     if (!PLAN_PERIODS[periodMonths]) {
-      throw new BadRequestException(`periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`);
+      throw new BadRequestException(
+        `periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`,
+      );
     }
     const plan = distributor.plan!;
     // A new, changed or lapsed (admin renewal) paid plan starts a fresh billing period today, with its messages.
@@ -608,6 +641,8 @@ export class DistributorsService {
     return { success: true, did, plan: planSummary(plan) };
   }
 
+  /** Customers across all dairies, filtered by query.
+   */
   async listCustomers(filter: CustomerFilterQuery) {
     const where: Record<string, any> = {};
 

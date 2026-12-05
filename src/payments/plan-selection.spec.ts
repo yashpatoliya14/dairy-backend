@@ -1,6 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { planBlockReason, planSummary, type PlanFields } from '../distributors/plan.js';
+import {
+  planBlockReason,
+  planSummary,
+  type PlanFields,
+} from '../distributors/plan.js';
 import {
   applySelection,
   applyTopup,
@@ -25,25 +29,49 @@ const sel = (b: object) => {
 
 describe('plan selection', () => {
   it('prices Starter ₹99 and Standard ₹199, yearly 10% off', () => {
-    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({ price: 99, quota: 100, periodPrice: 99 });
-    expect(quoteSelection(sel({ tier: 'starter', periodMonths: 12 })).periodPrice).toBe(1069);
-    expect(quoteSelection(sel({ tier: 'standard' }))).toMatchObject({ price: 199, quota: 200 });
-    expect(quoteSelection(sel({ tier: 'standard', periodMonths: 12 })).periodPrice).toBe(2149);
+    expect(quoteSelection(sel({ tier: 'starter' }))).toMatchObject({
+      price: 99,
+      quota: 100,
+      periodPrice: 99,
+    });
+    expect(
+      quoteSelection(sel({ tier: 'starter', periodMonths: 12 })).periodPrice,
+    ).toBe(1069);
+    expect(quoteSelection(sel({ tier: 'standard' }))).toMatchObject({
+      price: 199,
+      quota: 200,
+    });
+    expect(
+      quoteSelection(sel({ tier: 'standard', periodMonths: 12 })).periodPrice,
+    ).toBe(2149);
   });
 
   it('prices Custom at ₹1 a customer less ₹1, with 1 message per customer', () => {
-    expect(quoteSelection(sel({ tier: 'custom', customers: 400 }))).toMatchObject({ price: 399, quota: 400 });
-    expect(quoteSelection(sel({ tier: 'custom', customers: 300, periodMonths: 12 })).periodPrice).toBe(3229);
+    expect(
+      quoteSelection(sel({ tier: 'custom', customers: 400 })),
+    ).toMatchObject({ price: 399, quota: 400 });
+    expect(
+      quoteSelection(sel({ tier: 'custom', customers: 300, periodMonths: 12 }))
+        .periodPrice,
+    ).toBe(3229);
   });
 
   it('rejects bad selections', () => {
     expect(parseSelection({ tier: 'gold' })).toBeTypeOf('string');
-    expect(parseSelection({ tier: 'starter', periodMonths: 3 })).toBeTypeOf('string');
+    expect(parseSelection({ tier: 'starter', periodMonths: 3 })).toBeTypeOf(
+      'string',
+    );
     expect(parseSelection({ tier: 'custom' })).toBeTypeOf('string');
     // Custom is 300, 400, 500... customers.
-    expect(parseSelection({ tier: 'custom', customers: 200 })).toMatch(/300, 400, 500/);
-    expect(parseSelection({ tier: 'custom', customers: 350 })).toMatch(/steps of 100/);
-    expect(parseSelection({ tier: 'custom', customers: 300 })).toMatchObject({ customers: 300 });
+    expect(parseSelection({ tier: 'custom', customers: 200 })).toMatch(
+      /300, 400, 500/,
+    );
+    expect(parseSelection({ tier: 'custom', customers: 350 })).toMatch(
+      /steps of 100/,
+    );
+    expect(parseSelection({ tier: 'custom', customers: 300 })).toMatchObject({
+      customers: 300,
+    });
   });
 
   it('extra messages: at least 100, whole numbers, ₹0.25 each', () => {
@@ -57,7 +85,13 @@ describe('plan selection', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'starter', periodMonths: 12 }), now);
     const p = planSummary(d, now);
-    expect(p).toMatchObject({ status: 'active', tier: 'starter', customers: 100, quota: 1200, periodMonths: 12 });
+    expect(p).toMatchObject({
+      status: 'active',
+      tier: 'starter',
+      customers: 100,
+      quota: 1200,
+      periodMonths: 12,
+    });
     expect(planBlockReason(p, 'daily', 1)).toBeNull();
   });
 
@@ -75,7 +109,11 @@ describe('plan selection', () => {
     applySelection(d, sel({ tier: 'standard' }), now);
     d.messagesLeft = 30;
     d.messagesUsed = 170;
-    applySelection(d, sel({ tier: 'standard' }), new Date('2027-04-01T10:00:00Z'));
+    applySelection(
+      d,
+      sel({ tier: 'standard' }),
+      new Date('2027-04-01T10:00:00Z'),
+    );
     expect(d).toMatchObject({ messagesLeft: 230, messagesUsed: 0 });
   });
 
@@ -97,9 +135,16 @@ describe('plan period', () => {
   it('expires a paid plan at its renewal date and keeps the tier for the renew button', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now); // 2027-03-01 -> renews 2027-04-01
-    expect(planSummary(d, new Date('2027-03-31T10:00:00Z')).status).toBe('active');
+    expect(planSummary(d, new Date('2027-03-31T10:00:00Z')).status).toBe(
+      'active',
+    );
     const p = planSummary(d, new Date('2027-04-01T10:00:01Z'));
-    expect(p).toMatchObject({ status: 'expired', tier: 'standard', quota: 0, renewsAt: '2027-04-01T10:00:00.000Z' });
+    expect(p).toMatchObject({
+      status: 'expired',
+      tier: 'standard',
+      quota: 0,
+      renewsAt: '2027-04-01T10:00:00.000Z',
+    });
     expect(p.features).toMatchObject({ monthly: false, weekly: false });
     expect(planBlockReason(p, 'bill', 1)).toMatch(/plan has ended/);
   });
@@ -110,7 +155,11 @@ describe('plan period', () => {
     const later = new Date(now.getTime() + 20 * day); // 2027-03-21, 11 days still left
     applySelection(d, sel({ tier: 'standard' }), later);
     expect(planSummary(d, later).renewsAt).toBe('2027-04-21T10:00:00.000Z');
-    applySelection(d, sel({ tier: 'custom', customers: 5000, periodMonths: 12 }), later);
+    applySelection(
+      d,
+      sel({ tier: 'custom', customers: 5000, periodMonths: 12 }),
+      later,
+    );
     applySelection(d, sel({ tier: 'starter', periodMonths: 12 }), later);
     expect(planSummary(d, later).renewsAt).toBe('2028-03-21T10:00:00.000Z');
   });
@@ -127,12 +176,23 @@ describe('plan period', () => {
 describe('test reset', () => {
   it('clears plan, extra messages and usage, and restarts the free trial', () => {
     const d: PlanFields = { createdAt: old };
-    applySelection(d, sel({ tier: 'custom', customers: 500, periodMonths: 12 }), now);
+    applySelection(
+      d,
+      sel({ tier: 'custom', customers: 500, periodMonths: 12 }),
+      now,
+    );
     applyTopup(d, 1000);
     d.messagesUsed = 400;
     resetPlan(d, now);
     const p = planSummary(d, now);
-    expect(p).toMatchObject({ status: 'trial', tier: null, customers: 100, quota: 100, used: 0, left: 100 });
+    expect(p).toMatchObject({
+      status: 'trial',
+      tier: null,
+      customers: 100,
+      quota: 100,
+      used: 0,
+      left: 100,
+    });
     // After a reset any plan can be bought again: nothing is a downgrade any more.
     expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toBeNull();
   });
@@ -144,20 +204,42 @@ describe('upgrades', () => {
   it('hides lower tiers, monthly-while-yearly and smaller Custom plans', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now);
-    expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toMatch(/higher plan/);
-    expect(downgradeReason(d, sel({ tier: 'standard', periodMonths: 12 }), now)).toBeNull();
-    expect(downgradeReason(d, sel({ tier: 'custom', customers: 400 }), now)).toBeNull();
+    expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toMatch(
+      /higher plan/,
+    );
+    expect(
+      downgradeReason(d, sel({ tier: 'standard', periodMonths: 12 }), now),
+    ).toBeNull();
+    expect(
+      downgradeReason(d, sel({ tier: 'custom', customers: 400 }), now),
+    ).toBeNull();
     applySelection(d, sel({ tier: 'standard', periodMonths: 12 }), now);
-    expect(downgradeReason(d, sel({ tier: 'standard' }), now)).toMatch(/yearly plan/);
-    applySelection(d, sel({ tier: 'custom', customers: 500, periodMonths: 12 }), now);
-    expect(downgradeReason(d, sel({ tier: 'custom', customers: 400, periodMonths: 12 }), now)).toMatch(/at least 500/);
+    expect(downgradeReason(d, sel({ tier: 'standard' }), now)).toMatch(
+      /yearly plan/,
+    );
+    applySelection(
+      d,
+      sel({ tier: 'custom', customers: 500, periodMonths: 12 }),
+      now,
+    );
+    expect(
+      downgradeReason(
+        d,
+        sel({ tier: 'custom', customers: 400, periodMonths: 12 }),
+        now,
+      ),
+    ).toMatch(/at least 500/);
   });
 
   it('monthly to yearly: charges the yearly price minus the unused part of the month', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now); // ₹199, 2027-03-01 -> 2027-04-01 (31 days)
     const later = new Date(now.getTime() + 10 * day); // 21 of 31 days left
-    const q = upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), later);
+    const q = upgradeQuote(
+      d,
+      sel({ tier: 'standard', periodMonths: 12 }),
+      later,
+    );
     expect(q.credit).toBe(134); // ₹199 × 21/31 = ₹134.8, rounded down
     expect(q.payNow).toBe(2149 - 134);
     expect(q.blocked).toBeNull();
@@ -173,24 +255,37 @@ describe('upgrades', () => {
 
   it('no credit on a trial or expired plan, and downgrades are blocked', () => {
     const fresh: PlanFields = { createdAt: now };
-    expect(upgradeQuote(fresh, sel({ tier: 'standard' }), now)).toMatchObject({ credit: 0, payNow: 199, blocked: null });
+    expect(upgradeQuote(fresh, sel({ tier: 'standard' }), now)).toMatchObject({
+      credit: 0,
+      payNow: 199,
+      blocked: null,
+    });
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now);
-    expect(upgradeQuote(d, sel({ tier: 'starter' }), now).blocked).toMatch(/higher plan/);
+    expect(upgradeQuote(d, sel({ tier: 'starter' }), now).blocked).toMatch(
+      /higher plan/,
+    );
     const lapsed = new Date('2027-06-01T00:00:00Z');
-    expect(upgradeQuote(d, sel({ tier: 'starter' }), lapsed)).toMatchObject({ credit: 0, blocked: null });
+    expect(upgradeQuote(d, sel({ tier: 'starter' }), lapsed)).toMatchObject({
+      credit: 0,
+      blocked: null,
+    });
   });
 
   it('blocks a switch the current credit already covers', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard', periodMonths: 12 }), now); // just paid ₹2149
-    expect(upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now).blocked).toMatch(/already covers/);
+    expect(
+      upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now).blocked,
+    ).toMatch(/already covers/);
   });
 });
 
 describe('signatureValid', () => {
   const secret = 'test-secret';
-  const good = createHmac('sha256', secret).update('order_1|pay_1').digest('hex');
+  const good = createHmac('sha256', secret)
+    .update('order_1|pay_1')
+    .digest('hex');
   it('accepts the Razorpay signature and rejects anything else', () => {
     expect(signatureValid('order_1', 'pay_1', good, secret)).toBe(true);
     expect(signatureValid('order_1', 'pay_2', good, secret)).toBe(false);

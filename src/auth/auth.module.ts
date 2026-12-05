@@ -1,4 +1,5 @@
-﻿import { Module } from '@nestjs/common';
+﻿// Auth module: JWT, guards, mail and the auth endpoints.
+import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
@@ -10,6 +11,8 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 import { MailService } from './mail.service.js';
 
+/** Authentication: JWT, guards and email codes.
+ */
 @Module({
   imports: [
     ConfigModule,
@@ -25,7 +28,10 @@ import { MailService } from './mail.service.js';
         const expiresIn =
           Number.isFinite(parsed) && parsed > 0 ? parsed : 2592000;
         return {
-          secret: config.get<string>('JWT_SECRET', 'development-only-change-me'),
+          secret: config.get<string>(
+            'JWT_SECRET',
+            'development-only-change-me',
+          ),
           signOptions: {
             expiresIn,
           },

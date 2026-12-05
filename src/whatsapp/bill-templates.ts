@@ -3,7 +3,12 @@
 export type BillLang = 'en' | 'hi' | 'gu';
 export type BillKind = 'daily' | 'weekly' | 'biweekly' | 'monthly';
 export const BILL_LANGS: BillLang[] = ['en', 'hi', 'gu'];
-export const BILL_KINDS: BillKind[] = ['daily', 'weekly', 'biweekly', 'monthly'];
+export const BILL_KINDS: BillKind[] = [
+  'daily',
+  'weekly',
+  'biweekly',
+  'monthly',
+];
 
 // [template name, language it is registered under at Meta]. Some registrations do not match the
 // name's suffix (e.g. milk_biweekly_statement_en is registered as 'gu'); Meta needs the registered one.
@@ -62,11 +67,21 @@ export interface LocalizedBillInput {
   days?: BillDay[];
 }
 
+/** Amount with 2 decimals.
+ */
 const money = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
+/** Liters without trailing zeros.
+ */
 const litres = (n: number) => (Math.round(n * 100) / 100).toString();
 // Meta rejects empty parameters and ones with newlines, tabs or 5+ spaces in a row.
-const clean = (s: string) => s.replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ').trim() || '-';
+const clean = (s: string) =>
+  s
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/ {4,}/g, '   ')
+    .trim() || '-';
 
+/** Template name and parameters for a bill in the app's language.
+ */
 export function localizedBillTemplate(b: LocalizedBillInput) {
   const [name, languageCode] = TEMPLATES[b.kind][b.lang];
   const w = WORDS[b.lang];
@@ -74,7 +89,14 @@ export function localizedBillTemplate(b: LocalizedBillInput) {
   const tail = [b.dairyName, b.distributorName, b.distributorPhone];
   let params: string[];
   if (b.kind === 'daily') {
-    params = [b.customerName, b.date, qty, money(b.rate ?? 0), money(b.amount), ...tail];
+    params = [
+      b.customerName,
+      b.date,
+      qty,
+      money(b.rate ?? 0),
+      money(b.amount),
+      ...tail,
+    ];
   } else if (b.kind === 'monthly') {
     params = [
       b.customerName,
@@ -94,8 +116,16 @@ export function localizedBillTemplate(b: LocalizedBillInput) {
         ? `${d.date} -`
         : `${d.date} ${litres(d.liters)} ${w.l} ₹${money(d.amount)}`,
     );
-    days.push(`${w.total} ${qty} ₹${money(b.amount)} · ${w.due} ₹${money(b.totalDue ?? 0)}`);
-    params = [b.customerName, b.date, b.periodTo ?? b.date, days.join(' | '), ...tail];
+    days.push(
+      `${w.total} ${qty} ₹${money(b.amount)} · ${w.due} ₹${money(b.totalDue ?? 0)}`,
+    );
+    params = [
+      b.customerName,
+      b.date,
+      b.periodTo ?? b.date,
+      days.join(' | '),
+      ...tail,
+    ];
   }
   return { name, languageCode, params: params.map(clean) };
 }

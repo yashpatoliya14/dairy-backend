@@ -67,12 +67,29 @@ describe('Admin Distributor Endpoints & Services', () => {
       ]);
 
       milkEntriesRepo.find.mockResolvedValue([
-        { eid: 'e1', liters: 10, price: 60, total: 600, entryDate: new Date('2026-11-20') },
-        { eid: 'e2', liters: 5, price: 60, total: 300, entryDate: new Date('2026-11-21') },
+        {
+          eid: 'e1',
+          liters: 10,
+          price: 60,
+          total: 600,
+          entryDate: new Date('2026-11-20'),
+        },
+        {
+          eid: 'e2',
+          liters: 5,
+          price: 60,
+          total: 300,
+          entryDate: new Date('2026-11-21'),
+        },
       ]);
 
       paymentEntriesRepo.find.mockResolvedValue([
-        { pid: 'p1', receivedAmount: 500, billAmount: 600, receivedDate: new Date('2026-11-22') },
+        {
+          pid: 'p1',
+          receivedAmount: 500,
+          billAmount: 600,
+          receivedDate: new Date('2026-11-22'),
+        },
       ]);
 
       const stats = await distributorsService.getStats();
@@ -108,7 +125,14 @@ describe('Admin Distributor Endpoints & Services', () => {
 
       distributorsRepo.findOne.mockResolvedValue(mockDistributor);
       customersRepo.find.mockResolvedValue([
-        { cid: 'c-1', name: 'Cust 1', uniqueNumber: '1', liters: 2, price: 60, isActive: true },
+        {
+          cid: 'c-1',
+          name: 'Cust 1',
+          uniqueNumber: '1',
+          liters: 2,
+          price: 60,
+          isActive: true,
+        },
       ]);
       milkEntriesRepo.find.mockResolvedValue([
         { eid: 'e-1', liters: 10, total: 600 },

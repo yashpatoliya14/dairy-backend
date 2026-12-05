@@ -46,28 +46,51 @@ describe('MailService & Forgot Password', () => {
   });
 
   it('never returns the reset code and voids it after 5 wrong guesses', async () => {
-    const user: Record<string, any> = { uid: 'u1', email: 'owner@example.com', passwordHash: 'x' };
+    const user: Record<string, any> = {
+      uid: 'u1',
+      email: 'owner@example.com',
+      passwordHash: 'x',
+    };
     const users = {
       findOne: vi.fn(async () => user),
       getEntityManager: () => ({ flush: vi.fn(async () => undefined) }),
     };
     let sentCode = '';
-    const mail = { sendCode: vi.fn(async (_e: string, code: string) => { sentCode = code; }) };
-    const auth = new AuthService(users as any, {} as any, {} as any, mail as any);
+    const mail = {
+      sendCode: vi.fn(async (_e: string, code: string) => {
+        sentCode = code;
+      }),
+    };
+    const auth = new AuthService(
+      users as any,
+      {} as any,
+      {} as any,
+      mail as any,
+    );
 
-    const res = await auth.forgotPassword({ email: 'owner@example.com' } as any);
+    const res = await auth.forgotPassword({
+      email: 'owner@example.com',
+    } as any);
     expect(res).not.toHaveProperty('devOtp');
     expect(JSON.stringify(res)).not.toContain(sentCode);
 
     const wrong = sentCode === '000000' ? '111111' : '000000';
     for (let i = 0; i < 5; i++) {
       await expect(
-        auth.resetPassword({ email: 'owner@example.com', code: wrong, newPassword: 'Secret#123' } as any),
+        auth.resetPassword({
+          email: 'owner@example.com',
+          code: wrong,
+          newPassword: 'Secret#123',
+        } as any),
       ).rejects.toThrow('Invalid or expired reset code');
     }
     // The real code no longer works: a brute-forcer gets 5 guesses per code, not a million.
     await expect(
-      auth.resetPassword({ email: 'owner@example.com', code: sentCode, newPassword: 'Secret#123' } as any),
+      auth.resetPassword({
+        email: 'owner@example.com',
+        code: sentCode,
+        newPassword: 'Secret#123',
+      } as any),
     ).rejects.toThrow('Invalid or expired reset code');
   });
 });

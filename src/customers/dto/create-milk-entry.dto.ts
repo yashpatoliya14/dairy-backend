@@ -1,5 +1,14 @@
-import { IsDateString, IsIn, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
+/** Body of POST /customers/:id/entries.
+ */
 export class CreateMilkEntryDto {
   @IsDateString()
   entryDate!: string;

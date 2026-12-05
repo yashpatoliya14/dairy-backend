@@ -6,6 +6,8 @@ import { runMigration } from './migrations/run-migration.js';
 import express from 'express';
 import compression from 'compression';
 
+/** Sets up and starts the HTTP server.
+ */
 async function bootstrap() {
   try {
     await runMigration();
@@ -19,7 +21,10 @@ async function bootstrap() {
   app.use(compression());
   // Keep the exact bytes for the Razorpay and WhatsApp webhooks: their signatures are over the raw body.
   const verify = (req: { url?: string }, _res: unknown, buf: Buffer) => {
-    if (req.url?.startsWith('/api/razorpay-webhook') || req.url?.startsWith('/whatsapp/webhook')) {
+    if (
+      req.url?.startsWith('/api/razorpay-webhook') ||
+      req.url?.startsWith('/whatsapp/webhook')
+    ) {
       (req as { rawBody?: Buffer }).rawBody = buf;
     }
   };
@@ -39,10 +44,14 @@ async function bootstrap() {
 /** Tokens signed with a known secret can be forged by anyone (including admin tokens). */
 function warnOnWeakJwtSecret() {
   const secret = process.env.JWT_SECRET ?? '';
-  if (!secret || secret === 'development-only-change-me' || secret.length < 32) {
+  if (
+    !secret ||
+    secret === 'development-only-change-me' ||
+    secret.length < 32
+  ) {
     console.error(
       '[SECURITY] JWT_SECRET is missing, the public default, or shorter than 32 characters. ' +
-        'Set a long random JWT_SECRET in this server\'s .env (e.g. `openssl rand -hex 48`).',
+        "Set a long random JWT_SECRET in this server's .env (e.g. `openssl rand -hex 48`).",
     );
   }
 }

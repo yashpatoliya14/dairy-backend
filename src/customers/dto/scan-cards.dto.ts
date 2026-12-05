@@ -1,5 +1,14 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
+/** Body of POST /customers/scan-cards.
+ */
 export class ScanCardsDto {
   @IsArray()
   @ArrayMinSize(1)

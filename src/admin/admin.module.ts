@@ -6,6 +6,8 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AdminController } from './admin.controller.js';
 import { AdminService } from './admin.service.js';
 
+/** Admin-only billing and plan management.
+ */
 @Module({
   imports: [MikroOrmModule.forFeature([Distributor, User]), AuthModule],
   controllers: [AdminController],

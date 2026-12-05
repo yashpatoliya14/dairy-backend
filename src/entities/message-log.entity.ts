@@ -1,3 +1,4 @@
+// MessageLog entity: one WhatsApp message per customer, type and day.
 import {
   Entity,
   Index,
@@ -25,6 +26,8 @@ export enum MessageType {
   MONTHLY = 'monthly',
 }
 
+/** One WhatsApp message to a customer: type, date and delivery status.
+ */
 @Entity({ tableName: 'message_logs' })
 @Unique({ properties: ['distributor', 'customer', 'type', 'entryDate'] })
 @Index({ properties: ['distributor', 'entryDate'] })

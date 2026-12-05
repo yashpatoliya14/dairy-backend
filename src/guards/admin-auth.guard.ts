@@ -1,3 +1,4 @@
+// Guard for admin-only routes.
 import {
   CanActivate,
   ExecutionContext,
@@ -14,6 +15,8 @@ import { User } from '../entities/user.entity.js';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
+/** Allows only signed-in, active admins.
+ */
 @Injectable()
 export class AdminAuthGuard implements CanActivate {
   constructor(
@@ -22,6 +25,8 @@ export class AdminAuthGuard implements CanActivate {
     private readonly users?: EntityRepository<User>,
   ) {}
 
+  /** Checks the admin JWT and that the account is still active.
+   */
   canActivate(context: ExecutionContext): boolean | Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers.authorization;
@@ -53,6 +58,8 @@ export class AdminAuthGuard implements CanActivate {
     return true;
   }
 
+  /** True if the admin user exists and is active.
+   */
   private async validateUserActive(uid: string): Promise<boolean> {
     const dbUser = await this.users!.findOne({ uid });
     if (!dbUser || dbUser.isActive === false) {

@@ -10,6 +10,8 @@ import { Customer } from './customer.entity.js';
 import { Distributor } from './distributor.entity.js';
 import { User } from './user.entity.js';
 
+/** Total a customer paid for one month.
+ */
 @Entity({ tableName: 'payment_entries' })
 @Unique({ properties: ['customer', 'year', 'month'] })
 @Index({ properties: ['distributor', 'year', 'month'] })
@@ -33,10 +35,20 @@ export class PaymentEntry {
   @Property({ type: 'integer' })
   month!: number;
 
-  @Property({ type: 'decimal', precision: 12, scale: 2, fieldName: 'bill_amount' })
+  @Property({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    fieldName: 'bill_amount',
+  })
   billAmount!: number;
 
-  @Property({ type: 'decimal', precision: 12, scale: 2, fieldName: 'received_amount' })
+  @Property({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    fieldName: 'received_amount',
+  })
   receivedAmount!: number;
 
   @Property({ type: 'string', nullable: true })
@@ -45,7 +57,11 @@ export class PaymentEntry {
   @Property({ type: 'date', fieldName: 'received_date' })
   receivedDate!: Date;
 
-  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  @Property({
+    type: 'datetime',
+    fieldName: 'created_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+  })
   createdAt?: Date = new Date();
 
   @Property({

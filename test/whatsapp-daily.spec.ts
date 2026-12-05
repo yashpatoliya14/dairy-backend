@@ -24,7 +24,10 @@ describe('WhatsApp Daily Summary & Status Controller', () => {
 
     const mockService = {
       getDailySummary: async (_userId: string, _date?: string) => mockSummary,
-      updateMessageStatus: async () => ({ id: '1', status: 'opened_in_whatsapp' }),
+      updateMessageStatus: async () => ({
+        id: '1',
+        status: 'opened_in_whatsapp',
+      }),
       getCustomerMessageHistory: async () => [],
     } as unknown as WhatsAppService;
 

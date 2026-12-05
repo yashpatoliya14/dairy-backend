@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DistributorsService } from '../src/distributors/distributors.service.js';
-import { UnauthorizedException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  UnauthorizedException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuthService } from '../src/auth/auth.service.js';
 import { JwtAuthGuard } from '../src/guards/jwt-auth.guard.js';
 
@@ -223,7 +227,9 @@ describe('Auth Service Inactive Distributor Protection', () => {
     };
     mockUsersRepo.findOne.mockResolvedValue(inactiveUser);
 
-    await expect(authService.profile('u-1')).rejects.toThrow(UnauthorizedException);
+    await expect(authService.profile('u-1')).rejects.toThrow(
+      UnauthorizedException,
+    );
 
     const activeUser = {
       uid: 'u-2',
@@ -239,7 +245,9 @@ describe('Auth Service Inactive Distributor Protection', () => {
     mockUsersRepo.findOne.mockResolvedValue(activeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(inactiveDist);
 
-    await expect(authService.profile('u-2')).rejects.toThrow(UnauthorizedException);
+    await expect(authService.profile('u-2')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 });
 
@@ -259,7 +267,11 @@ describe('JwtAuthGuard Inactive Enforcement', () => {
     mockDistributorsRepo = {
       findOne: vi.fn(),
     };
-    guard = new JwtAuthGuard(mockJwtService, mockUsersRepo, mockDistributorsRepo);
+    guard = new JwtAuthGuard(
+      mockJwtService,
+      mockUsersRepo,
+      mockDistributorsRepo,
+    );
   });
 
   it('rejects with 401 when user is inactive', async () => {
@@ -282,7 +294,9 @@ describe('JwtAuthGuard Inactive Enforcement', () => {
       }),
     } as any;
 
-    await expect(guard.canActivate(mockContext)).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(mockContext)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('rejects with 401 when distributor is inactive', async () => {
@@ -310,7 +324,9 @@ describe('JwtAuthGuard Inactive Enforcement', () => {
       }),
     } as any;
 
-    await expect(guard.canActivate(mockContext)).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(mockContext)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('allows access when user and distributor are both active', async () => {

@@ -4,7 +4,12 @@ export function roundToCurrency(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
-export function calculateEntryTotal(liters: number, pricePerLiter: number): number {
+/** Liters times price, rounded to paise.
+ */
+export function calculateEntryTotal(
+  liters: number,
+  pricePerLiter: number,
+): number {
   if (liters <= 0 || pricePerLiter <= 0) return 0;
   // Guard against float precision drift before rounding
   const raw = (liters * 1000 * pricePerLiter) / 1000;
@@ -59,7 +64,9 @@ export interface BillingPeriodResult {
  * Rule 2: Customer payment reduces due first; excess payment converts into advance balance
  * Rule 3: Unused advance is retained and carried forward
  */
-export function calculateBillingPeriod(params: BillingSummaryParams): BillingPeriodResult {
+export function calculateBillingPeriod(
+  params: BillingSummaryParams,
+): BillingPeriodResult {
   let totalQuantity = 0;
   let billingPeriodAmount = 0;
 
@@ -67,7 +74,9 @@ export function calculateBillingPeriod(params: BillingSummaryParams): BillingPer
     const liters = Math.max(0, Number(entry.liters) || 0);
     const price = Math.max(0, Number(entry.price) || 0);
     const lineTotal =
-      entry.total !== undefined ? roundToCurrency(Number(entry.total)) : calculateEntryTotal(liters, price);
+      entry.total !== undefined
+        ? roundToCurrency(Number(entry.total))
+        : calculateEntryTotal(liters, price);
 
     totalQuantity += liters;
     billingPeriodAmount += lineTotal;
@@ -76,9 +85,12 @@ export function calculateBillingPeriod(params: BillingSummaryParams): BillingPer
   totalQuantity = roundToCurrency(totalQuantity);
   billingPeriodAmount = roundToCurrency(billingPeriodAmount);
 
-  const rawPrevBalance = Number(
-    params.previousDue ?? (params as any).openingDue ?? params.previousBalance
-  ) || 0;
+  const rawPrevBalance =
+    Number(
+      params.previousDue ??
+        (params as any).openingDue ??
+        params.previousBalance,
+    ) || 0;
   let previousDue = 0;
   let availableAdvance = Math.max(0, Number(params.availableAdvance) || 0);
 
@@ -89,29 +101,47 @@ export function calculateBillingPeriod(params: BillingSummaryParams): BillingPer
     availableAdvance = roundToCurrency(Math.abs(rawPrevBalance));
   }
 
-  const charges = roundToCurrency(Math.max(0, Number(params.adjustmentsOrCharges) || 0));
+  const charges = roundToCurrency(
+    Math.max(0, Number(params.adjustmentsOrCharges) || 0),
+  );
   const discounts = roundToCurrency(Math.max(0, Number(params.discounts) || 0));
-  const paymentsReceived = roundToCurrency(Math.max(0, Number(params.paymentsReceived) || 0));
+  const paymentsReceived = roundToCurrency(
+    Math.max(0, Number(params.paymentsReceived) || 0),
+  );
 
   // Rule 1: Net payable before applying available advance
-  const grossPayable = roundToCurrency(billingPeriodAmount + previousDue + charges - discounts);
+  const grossPayable = roundToCurrency(
+    billingPeriodAmount + previousDue + charges - discounts,
+  );
   const payableBeforeAdvance = Math.max(0, grossPayable);
 
   // Advance Applied = min(Available Advance, Payable Before Advance)
-  const advanceApplied = roundToCurrency(Math.min(availableAdvance, payableBeforeAdvance));
+  const advanceApplied = roundToCurrency(
+    Math.min(availableAdvance, payableBeforeAdvance),
+  );
 
   // Due After Advance = Payable Before Advance - Advance Applied (never negative)
-  const dueAfterAdvance = roundToCurrency(Math.max(0, payableBeforeAdvance - advanceApplied));
+  const dueAfterAdvance = roundToCurrency(
+    Math.max(0, payableBeforeAdvance - advanceApplied),
+  );
 
   // Advance remaining after applying to bill
-  const unusedAdvance = roundToCurrency(Math.max(0, availableAdvance - advanceApplied));
+  const unusedAdvance = roundToCurrency(
+    Math.max(0, availableAdvance - advanceApplied),
+  );
 
   // Rule 2: Payment applied to outstanding due first
-  const paymentsAppliedToDue = roundToCurrency(Math.min(paymentsReceived, dueAfterAdvance));
-  const remainingDue = roundToCurrency(Math.max(0, dueAfterAdvance - paymentsAppliedToDue));
+  const paymentsAppliedToDue = roundToCurrency(
+    Math.min(paymentsReceived, dueAfterAdvance),
+  );
+  const remainingDue = roundToCurrency(
+    Math.max(0, dueAfterAdvance - paymentsAppliedToDue),
+  );
 
   // Excess payment converts into advance balance
-  const excessPayment = roundToCurrency(Math.max(0, paymentsReceived - dueAfterAdvance));
+  const excessPayment = roundToCurrency(
+    Math.max(0, paymentsReceived - dueAfterAdvance),
+  );
   const remainingAdvance = roundToCurrency(unusedAdvance + excessPayment);
 
   return {
@@ -132,7 +162,12 @@ export function calculateBillingPeriod(params: BillingSummaryParams): BillingPer
     remainingAdvance,
     excessPayment,
     netPayable: remainingDue,
-    remainingBalance: remainingDue > 0 ? remainingDue : (remainingAdvance > 0 ? -remainingAdvance : 0),
+    remainingBalance:
+      remainingDue > 0
+        ? remainingDue
+        : remainingAdvance > 0
+          ? -remainingAdvance
+          : 0,
   };
 }
 
@@ -140,7 +175,9 @@ export function calculateBillingPeriod(params: BillingSummaryParams): BillingPer
  * Authoritative central billing calculation function.
  * Alias for calculateBillingPeriod for backwards compatibility.
  */
-export function calculateBillingPeriodSummary(params: BillingSummaryParams): BillingPeriodResult {
+export function calculateBillingPeriodSummary(
+  params: BillingSummaryParams,
+): BillingPeriodResult {
   return calculateBillingPeriod(params);
 }
 
@@ -183,8 +220,18 @@ export interface CustomerLedgerSummary {
 }
 
 const MONTH_NAMES = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /**
@@ -199,7 +246,13 @@ export function calculateCustomerLedger(params: {
   targetMonth: number;
   defaultPrice?: number;
 }): CustomerLedgerSummary {
-  const { entries, payments, targetYear, targetMonth, defaultPrice = 0 } = params;
+  const {
+    entries,
+    payments,
+    targetYear,
+    targetMonth,
+    defaultPrice = 0,
+  } = params;
 
   // 1. Group milk entries by 'YYYY-MM'
   const entriesByMonth = new Map<string, ShiftMilkRecord[]>();
@@ -266,7 +319,9 @@ export function calculateCustomerLedger(params: {
 
     const monthEntries = entriesByMonth.get(monthKey) ?? [];
     const payment = paymentsByMonth.get(monthKey);
-    const paymentReceived = payment ? Math.max(0, Number(payment.receivedAmount) || 0) : 0;
+    const paymentReceived = payment
+      ? Math.max(0, Number(payment.receivedAmount) || 0)
+      : 0;
 
     const openingDueForMonth = rollingDue;
     const openingAdvanceForMonth = rollingAdvance;
@@ -279,12 +334,18 @@ export function calculateCustomerLedger(params: {
     });
 
     if (!isTarget) {
-      const monthDiff = roundToCurrency(result.billingPeriodAmount - paymentReceived);
+      const monthDiff = roundToCurrency(
+        result.billingPeriodAmount - paymentReceived,
+      );
       const mName = MONTH_NAMES[curM - 1] ?? monthKey;
       if (monthDiff > 0) {
-        pastMonthsBreakdown.push(`${mName} ${curY}: ₹${monthDiff.toFixed(2)} bill`);
+        pastMonthsBreakdown.push(
+          `${mName} ${curY}: ₹${monthDiff.toFixed(2)} bill`,
+        );
       } else if (monthDiff < 0) {
-        pastMonthsBreakdown.push(`${mName} ${curY}: +₹${Math.abs(monthDiff).toFixed(2)} paid`);
+        pastMonthsBreakdown.push(
+          `${mName} ${curY}: +₹${Math.abs(monthDiff).toFixed(2)} paid`,
+        );
       }
     }
 
@@ -298,16 +359,32 @@ export function calculateCustomerLedger(params: {
       }
 
       // Past months remaining due after advance applied to it
-      const pastDueAfterAdvance = Math.max(0, openingDueForMonth - result.advanceApplied);
+      const pastDueAfterAdvance = Math.max(
+        0,
+        openingDueForMonth - result.advanceApplied,
+      );
       const paymentTowardsPast = Math.min(paymentReceived, pastDueAfterAdvance);
-      const remainingPastDue = roundToCurrency(Math.max(0, pastDueAfterAdvance - paymentTowardsPast));
+      const remainingPastDue = roundToCurrency(
+        Math.max(0, pastDueAfterAdvance - paymentTowardsPast),
+      );
 
       // Current month due
       const curMonthPayable = result.billingPeriodAmount;
-      const advanceLeftForCur = Math.max(0, result.advanceApplied - openingDueForMonth);
-      const curDueAfterAdvance = Math.max(0, curMonthPayable - advanceLeftForCur);
-      const paymentLeftForCur = Math.max(0, paymentReceived - pastDueAfterAdvance);
-      const thisMonthDue = roundToCurrency(Math.max(0, curDueAfterAdvance - paymentLeftForCur));
+      const advanceLeftForCur = Math.max(
+        0,
+        result.advanceApplied - openingDueForMonth,
+      );
+      const curDueAfterAdvance = Math.max(
+        0,
+        curMonthPayable - advanceLeftForCur,
+      );
+      const paymentLeftForCur = Math.max(
+        0,
+        paymentReceived - pastDueAfterAdvance,
+      );
+      const thisMonthDue = roundToCurrency(
+        Math.max(0, curDueAfterAdvance - paymentLeftForCur),
+      );
 
       const paymentNote = payment?.note ?? '';
       const rawDate = payment?.receivedDate;

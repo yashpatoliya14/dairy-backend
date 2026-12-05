@@ -2,6 +2,8 @@ import 'dotenv/config';
 // @ts-ignore
 import pg from 'pg';
 
+/** Idempotent schema changes; runs on every startup.
+ */
 export async function runMigration() {
   const rawUrl = process.env.DATABASE_URL || '';
   const connectionString = rawUrl.includes('?')
@@ -13,7 +15,9 @@ export async function runMigration() {
   });
   await client.connect();
 
-  console.log('Running migration: creating message_logs and payment_entries tables...');
+  console.log(
+    'Running migration: creating message_logs and payment_entries tables...',
+  );
   await client.query(`
     -- Was daily_message_logs; renamed in place (data kept) before the CREATE below can make an empty one.
     ALTER TABLE IF EXISTS public.daily_message_logs RENAME TO message_logs;
@@ -221,7 +225,10 @@ export async function runMigration() {
   await client.end();
 }
 
-if (process.argv[1]?.endsWith('run-migration.ts') || process.argv[1]?.endsWith('run-migration.js')) {
+if (
+  process.argv[1]?.endsWith('run-migration.ts') ||
+  process.argv[1]?.endsWith('run-migration.js')
+) {
   runMigration().catch((err) => {
     console.error('Migration failed:', err);
     process.exit(1);

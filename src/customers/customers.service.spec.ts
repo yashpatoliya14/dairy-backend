@@ -152,9 +152,9 @@ describe('CustomersService - Milk Entries & Card', () => {
     mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
     mockEntriesRepo.findOne.mockResolvedValue(null);
 
-    await expect(service.deleteEntry('u1', 'c1', 'nonexistent')).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.deleteEntry('u1', 'c1', 'nonexistent'),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('searches customers across name, phoneNumber and uniqueNumber', async () => {
@@ -197,9 +197,11 @@ describe('CustomersService - Milk Entries & Card', () => {
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
-    const execute = vi.fn().mockResolvedValue([
-      { eid: 'e9', liters: '1.25', price: '62.50', total: '78.13' },
-    ]);
+    const execute = vi
+      .fn()
+      .mockResolvedValue([
+        { eid: 'e9', liters: '1.25', price: '62.50', total: '78.13' },
+      ]);
     mockEntityManager.getConnection = vi.fn(() => ({ execute }));
 
     // 1.25 L @ 62.50 = 78.125 -> rounds to 78.13
@@ -208,29 +210,70 @@ describe('CustomersService - Milk Entries & Card', () => {
       liters: 1.25,
       price: 62.5,
     });
-    expect(result).toEqual({ id: 'e9', entryDate: '2026-10-15', liters: 1.25, price: 62.5, total: 78.13 });
+    expect(result).toEqual({
+      id: 'e9',
+      entryDate: '2026-10-15',
+      liters: 1.25,
+      price: 62.5,
+      total: 78.13,
+    });
     const [sql, params] = execute.mock.calls[0];
-    expect(params.slice(1)).toEqual(['c1', 'd1', 'u1', '2026-10-15', 1.25, 62.5, 78.13]);
+    expect(params.slice(1)).toEqual([
+      'c1',
+      'd1',
+      'u1',
+      '2026-10-15',
+      1.25,
+      62.5,
+      78.13,
+    ]);
     // default mode adds to an existing same-day entry; replace overwrites
     expect(sql).toContain('milk_entries.liters + EXCLUDED.liters');
-    await service.createEntry('u1', 'c1', { entryDate: '2026-10-15', liters: 2, price: 60, mode: 'replace' });
-    expect(execute.mock.calls[1][0]).not.toContain('milk_entries.liters + EXCLUDED.liters');
+    await service.createEntry('u1', 'c1', {
+      entryDate: '2026-10-15',
+      liters: 2,
+      price: 60,
+      mode: 'replace',
+    });
+    expect(execute.mock.calls[1][0]).not.toContain(
+      'milk_entries.liters + EXCLUDED.liters',
+    );
   });
 
   it('applies a retried requestId once and answers with the current entry', async () => {
     const fakeDistributor = { did: 'd1', user: { uid: 'u1' } };
     mockUsersRepo.findOne.mockResolvedValue({ uid: 'u1' });
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
-    mockCustomersRepo.findOne.mockResolvedValue({ cid: 'c1', distributor: fakeDistributor });
-    const execute = vi.fn()
+    mockCustomersRepo.findOne.mockResolvedValue({
+      cid: 'c1',
+      distributor: fakeDistributor,
+    });
+    const execute = vi
+      .fn()
       .mockResolvedValueOnce([]) // ID already claimed: nothing written
-      .mockResolvedValueOnce([{ eid: 'e9', liters: '5', price: '60', total: '300' }]);
+      .mockResolvedValueOnce([
+        { eid: 'e9', liters: '5', price: '60', total: '300' },
+      ]);
     mockEntityManager.getConnection = vi.fn(() => ({ execute }));
 
     const rid = '11111111-1111-4111-8111-111111111111';
-    const result = await service.createEntry('u1', 'c1', { entryDate: '2026-10-15', liters: 5, price: 60, requestId: rid });
-    expect(result).toEqual({ id: 'e9', entryDate: '2026-10-15', liters: 5, price: 60, total: 300 });
-    const [sql, params] = execute.mock.calls[0] as unknown as [string, unknown[]];
+    const result = await service.createEntry('u1', 'c1', {
+      entryDate: '2026-10-15',
+      liters: 5,
+      price: 60,
+      requestId: rid,
+    });
+    expect(result).toEqual({
+      id: 'e9',
+      entryDate: '2026-10-15',
+      liters: 5,
+      price: 60,
+      total: 300,
+    });
+    const [sql, params] = execute.mock.calls[0] as unknown as [
+      string,
+      unknown[],
+    ];
     expect(sql).toContain('WHERE EXISTS (SELECT 1 FROM claim)');
     expect(params[0]).toBe(rid);
     expect(execute.mock.calls[1][0]).toMatch(/^SELECT/);
@@ -292,13 +335,29 @@ describe('CustomersService - Milk Entries & Card', () => {
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
     // Not there when this phone looked, but the other phone's row exists by the retry.
-    const otherPhones = { pid: 'p-other', customer: fakeCustomer, year: 2026, month: 11, billAmount: 1, receivedAmount: 1 };
-    mockPaymentsRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(otherPhones);
+    const otherPhones = {
+      pid: 'p-other',
+      customer: fakeCustomer,
+      year: 2026,
+      month: 11,
+      billAmount: 1,
+      receivedAmount: 1,
+    };
+    mockPaymentsRepo.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(otherPhones);
     mockEntityManager.flush
-      .mockRejectedValueOnce(new UniqueConstraintViolationException(new Error('duplicate key')))
+      .mockRejectedValueOnce(
+        new UniqueConstraintViolationException(new Error('duplicate key')),
+      )
       .mockResolvedValue(undefined);
 
-    const saved = await service.savePayment('u1', 'c1', { year: 2026, month: 11, billAmount: 900, receivedAmount: 500 });
+    const saved = await service.savePayment('u1', 'c1', {
+      year: 2026,
+      month: 11,
+      billAmount: 900,
+      receivedAmount: 500,
+    });
 
     expect(mockEntityManager.clear).toHaveBeenCalled();
     expect(saved.id).toBe('p-other');
@@ -307,7 +366,11 @@ describe('CustomersService - Milk Entries & Card', () => {
 
   it('computes monthly bills summary in a single pass', async () => {
     const fakeUser = { uid: 'u1', firstName: 'John', lastName: 'Doe' };
-    const fakeDistributor = { did: 'd1', user: fakeUser, dairyName: 'Speed Dairy' };
+    const fakeDistributor = {
+      did: 'd1',
+      user: fakeUser,
+      dairyName: 'Speed Dairy',
+    };
     const fakeCustomer = {
       cid: 'c1',
       name: 'Ramesh',
@@ -356,19 +419,42 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(bills[0].hasPayment).toBe(true);
     // milk (past, month) then other items (past, month)
     expect(execute.mock.calls[0][1]).toEqual([
-      'd1', '2026-11-01', 'd1', '2026-11-01', '2026-11-30',
-      'd1', '2026-11-01', 'd1', '2026-11-01', '2026-11-30',
+      'd1',
+      '2026-11-01',
+      'd1',
+      '2026-11-01',
+      '2026-11-30',
+      'd1',
+      '2026-11-01',
+      'd1',
+      '2026-11-01',
+      '2026-11-30',
     ]);
 
     // Prefetch bundle: same bill plus this month's entries, from one entries query
     mockEntriesRepo.find.mockClear();
-    const [bundled] = await service.getMonthlyBillsSummary('u1', 2026, 11, true);
+    const [bundled] = await service.getMonthlyBillsSummary(
+      'u1',
+      2026,
+      11,
+      true,
+    );
     expect(bundled.thisMonthBill).toBe(120);
-    expect(bundled.monthEntries).toMatchObject({ daysInMonth: 30, entriesCount: 1, totalLiters: 2, totalAmount: 120 });
+    expect(bundled.monthEntries).toMatchObject({
+      daysInMonth: 30,
+      entriesCount: 1,
+      totalLiters: 2,
+      totalAmount: 120,
+    });
     expect(mockEntriesRepo.find).toHaveBeenCalledTimes(1);
     expect(bills[0]).not.toHaveProperty('monthEntries');
 
-    const singleBill = await service.getCustomerBillSummary('u1', 'c1', 2026, 11);
+    const singleBill = await service.getCustomerBillSummary(
+      'u1',
+      'c1',
+      2026,
+      11,
+    );
     expect(singleBill.customerId).toBe('c1');
     expect(singleBill.thisMonthPaid).toBe(60);
     expect(singleBill.thisMonthDue).toBe(60);
@@ -378,7 +464,13 @@ describe('CustomersService - Milk Entries & Card', () => {
   it('carries pre-summed past months into the monthly bill', async () => {
     const fakeUser = { uid: 'u1' };
     const fakeDistributor = { did: 'd1', user: fakeUser };
-    const fakeCustomer = { cid: 'c1', name: 'Ramesh', uniqueNumber: '1', price: 60, liters: 2 };
+    const fakeCustomer = {
+      cid: 'c1',
+      name: 'Ramesh',
+      uniqueNumber: '1',
+      price: 60,
+      liters: 2,
+    };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.find.mockResolvedValue([fakeCustomer]);
@@ -399,7 +491,13 @@ describe('CustomersService - Milk Entries & Card', () => {
   it('bills other items separately from milk but includes them in dues', async () => {
     const fakeUser = { uid: 'u1' };
     const fakeDistributor = { did: 'd1', user: fakeUser };
-    const fakeCustomer = { cid: 'c1', name: 'Ramesh', uniqueNumber: '1', price: 60, liters: 2 };
+    const fakeCustomer = {
+      cid: 'c1',
+      name: 'Ramesh',
+      uniqueNumber: '1',
+      price: 60,
+      liters: 2,
+    };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.find.mockResolvedValue([fakeCustomer]);
@@ -416,9 +514,29 @@ describe('CustomersService - Milk Entries & Card', () => {
               { id: 'o1', d: '2026-11-06', name: 'Ghee', amount: '550.00' },
             ]
           : [
-              { cid: 'c1', d: '2026-10-01', liters: '0', total: '40.00', kind: 'other' },
-              { cid: 'c1', d: '2026-11-05', liters: '2.00', total: '120.00', kind: 'milk' },
-              { cid: 'c1', d: '2026-11-06', liters: '0', total: '550.00', kind: 'other_item', id: 'o1', name: 'Ghee' },
+              {
+                cid: 'c1',
+                d: '2026-10-01',
+                liters: '0',
+                total: '40.00',
+                kind: 'other',
+              },
+              {
+                cid: 'c1',
+                d: '2026-11-05',
+                liters: '2.00',
+                total: '120.00',
+                kind: 'milk',
+              },
+              {
+                cid: 'c1',
+                d: '2026-11-06',
+                liters: '0',
+                total: '550.00',
+                kind: 'other_item',
+                id: 'o1',
+                name: 'Ghee',
+              },
             ],
       ),
     }));
@@ -426,7 +544,9 @@ describe('CustomersService - Milk Entries & Card', () => {
     const expectItems = (bill: any) => {
       expect(bill.milkBill).toBe(120);
       expect(bill.otherItemsTotal).toBe(550);
-      expect(bill.otherItems).toEqual([{ id: 'o1', entryDate: '2026-11-06', name: 'Ghee', amount: 550 }]);
+      expect(bill.otherItems).toEqual([
+        { id: 'o1', entryDate: '2026-11-06', name: 'Ghee', amount: 550 },
+      ]);
       expect(bill.thisMonthBill).toBe(670);
       expect(bill.thisMonthLiters).toBe(2);
       expect(bill.activeDays).toBe(1);
@@ -448,11 +568,15 @@ describe('CustomersService - Milk Entries & Card', () => {
     });
     mockCustomersRepo.find.mockResolvedValue([]);
 
-    const result = await service.scanCards('u1', ['data:image/jpeg;base64,12345']);
+    const result = await service.scanCards('u1', [
+      'data:image/jpeg;base64,12345',
+    ]);
     expect(result.success).toBe(false);
     expect(result.customers.length).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.message).toContain('કાર્ડમાંથી ગ્રાહકનું નામ ડિટેક્ટ થઈ શક્યું નથી');
+    expect(result.message).toContain(
+      'કાર્ડમાંથી ગ્રાહકનું નામ ડિટેક્ટ થઈ શક્યું નથી',
+    );
   });
 
   it('parseScannedCardText detects Gujarati, Hindi, and English names, mobile, and milk with dairy fallback', () => {
@@ -493,17 +617,43 @@ describe('CustomersService - Milk Entries & Card', () => {
 
     // Real Tesseract output for raw Gujarati cards (૨ misread as ર, visarga colon, no space, name only)
     expect(
-      service.parseScannedCardText('ગ્રાહકનું નામ : ચીમનભાઈ પટેલ\nમોબાઈલ : ૯૮૯૮૦૨૨૩૪૨\nદૂધ : ર લિંટર\n', defaults),
-    ).toEqual({ name: 'ચીમનભાઈ પટેલ', phoneNumber: '9898022342', liters: 2, price: 50 });
+      service.parseScannedCardText(
+        'ગ્રાહકનું નામ : ચીમનભાઈ પટેલ\nમોબાઈલ : ૯૮૯૮૦૨૨૩૪૨\nદૂધ : ર લિંટર\n',
+        defaults,
+      ),
+    ).toEqual({
+      name: 'ચીમનભાઈ પટેલ',
+      phoneNumber: '9898022342',
+      liters: 2,
+      price: 50,
+    });
     expect(
-      service.parseScannedCardText('નામઃ રમેશભાઈ શાહ\nમો. ૯૮૭૬૫૪૩૨૧૦\n', defaults),
-    ).toEqual({ name: 'રમેશભાઈ શાહ', phoneNumber: '9876543210', liters: 1.5, price: 50 });
+      service.parseScannedCardText(
+        'નામઃ રમેશભાઈ શાહ\nમો. ૯૮૭૬૫૪૩૨૧૦\n',
+        defaults,
+      ),
+    ).toEqual({
+      name: 'રમેશભાઈ શાહ',
+      phoneNumber: '9876543210',
+      liters: 1.5,
+      price: 50,
+    });
     expect(
       service.parseScannedCardText('રમેશભાઈ પટેલ\n૯૮૯૮૦૨ર૩૪ર\n', defaults),
-    ).toEqual({ name: 'રમેશભાઈ પટેલ', phoneNumber: '9898022342', liters: 1.5, price: 50 });
+    ).toEqual({
+      name: 'રમેશભાઈ પટેલ',
+      phoneNumber: '9898022342',
+      liters: 1.5,
+      price: 50,
+    });
     expect(
       service.parseScannedCardText('નામ:મહેશભાઈ જોશી\nલિટર ૧.૫\n', defaults),
-    ).toEqual({ name: 'મહેશભાઈ જોશી', phoneNumber: '', liters: 1.5, price: 50 });
+    ).toEqual({
+      name: 'મહેશભાઈ જોશી',
+      phoneNumber: '',
+      liters: 1.5,
+      price: 50,
+    });
     expect(service.parseScannedCardText('હિતેશ પરમાર\n', defaults)).toEqual({
       name: 'હિતેશ પરમાર',
       phoneNumber: '',
@@ -511,18 +661,28 @@ describe('CustomersService - Milk Entries & Card', () => {
       price: 50,
     });
     expect(
-      service.parseScannedCardText('ભાવ ર. ૭૦\nનામ સુરેશ પરમાર', defaults)?.price,
+      service.parseScannedCardText('ભાવ ર. ૭૦\nનામ સુરેશ પરમાર', defaults)
+        ?.price,
     ).toBe(70);
 
     // Rejects phone-only / screenshot text without valid customer name
     expect(
-      service.parseScannedCardText('Mobile: 9898022342\nGemini API Key Required', defaults),
+      service.parseScannedCardText(
+        'Mobile: 9898022342\nGemini API Key Required',
+        defaults,
+      ),
     ).toBeNull();
     expect(
-      service.parseScannedCardText('Daily Reminder Settings\n02:00 PM\n01:10 AM', defaults),
+      service.parseScannedCardText(
+        'Daily Reminder Settings\n02:00 PM\n01:10 AM',
+        defaults,
+      ),
     ).toBeNull();
     expect(
-      service.parseScannedCardText('Search by name or customer number\n#12 Haresh', defaults),
+      service.parseScannedCardText(
+        'Search by name or customer number\n#12 Haresh',
+        defaults,
+      ),
     ).toBeNull();
   });
 
@@ -562,17 +722,34 @@ describe('CustomersService - Milk Entries & Card', () => {
   it('blocks adding customers past the paid plan limit (single and bulk)', async () => {
     const fakeUser = { uid: 'u1' };
     // Starter (100 customers) started today, so it is active.
-    const fakeDistributor = { did: 'd1', user: fakeUser, plan: { planTier: 'starter', planPeriodMonths: 1, planStartedAt: new Date() } };
+    const fakeDistributor = {
+      did: 'd1',
+      user: fakeUser,
+      plan: {
+        planTier: 'starter',
+        planPeriodMonths: 1,
+        planStartedAt: new Date(),
+      },
+    };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
-    mockSettingsService.valuesFor.mockResolvedValue({ defaultLiters: 1, defaultPrice: 60 });
+    mockSettingsService.valuesFor.mockResolvedValue({
+      defaultLiters: 1,
+      defaultPrice: 60,
+    });
     mockCustomersRepo.count = vi.fn().mockResolvedValue(100);
 
     await expect(
-      service.create('u1', { name: 'A', phoneNumber: '9999999999', notificationChannel: 'whatsapp' } as any),
+      service.create('u1', {
+        name: 'A',
+        phoneNumber: '9999999999',
+        notificationChannel: 'whatsapp',
+      } as any),
     ).rejects.toThrow(/allows 100 customers/);
     mockCustomersRepo.count.mockResolvedValue(149);
-    await expect(service.bulkCreate('u1', [{ name: 'A' }, { name: 'B' }] as any)).rejects.toThrow(/allows 100/);
+    await expect(
+      service.bulkCreate('u1', [{ name: 'A' }, { name: 'B' }] as any),
+    ).rejects.toThrow(/allows 100/);
     expect(mockEntityManager.persist).not.toHaveBeenCalled();
   });
 });

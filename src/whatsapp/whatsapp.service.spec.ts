@@ -54,7 +54,10 @@ describe('WhatsAppService.sendBillMessage', () => {
     config.set('WHATSAPP_PHONE_NUMBER_ID', 'test-phone-number-id');
     config.set('WHATSAPP_ACCESS_TOKEN', 'test-access-token');
     config.set('WHATSAPP_DAILY_TEMPLATE_NAME', 'daily_milk_delivery_update');
-    config.set('WHATSAPP_MONTHLY_TEMPLATE_NAME', 'monthly_milk_bill_settlement');
+    config.set(
+      'WHATSAPP_MONTHLY_TEMPLATE_NAME',
+      'monthly_milk_bill_settlement',
+    );
     config.set('WHATSAPP_TEMPLATE_LANGUAGE', 'en_US');
 
     const adapter: AxiosAdapter = async (request) => {
@@ -89,14 +92,26 @@ describe('WhatsAppService.sendBillMessage', () => {
 
   it('Messages-tab daily send uses the new localized daily template', async () => {
     const row = {
-      uid: 'u1', did: 'd1', cid: 'c1', name: 'Haresh', phoneNumber: '9104152524',
-      dairyName: 'Shree Khodiyar Dairy', liters: 1, price: 70,
+      uid: 'u1',
+      did: 'd1',
+      cid: 'c1',
+      name: 'Haresh',
+      phoneNumber: '9104152524',
+      dairyName: 'Shree Khodiyar Dairy',
+      liters: 1,
+      price: 70,
     };
     mockRepo.findOne.mockResolvedValue(row);
-    mockRepo.getEntityManager = () => ({ getConnection: () => ({ execute: vi.fn(async () => []) }) });
+    mockRepo.getEntityManager = () => ({
+      getConnection: () => ({ execute: vi.fn(async () => []) }),
+    });
     vi.spyOn(service, 'updateMessageStatus').mockResolvedValue({} as any);
 
-    const res = await service.sendDailyEntry('u1', { customerId: 'c1', date: '2026-12-02', language: 'gu' });
+    const res = await service.sendDailyEntry('u1', {
+      customerId: 'c1',
+      date: '2026-12-02',
+      language: 'gu',
+    });
 
     expect(res.success).toBe(true);
     const template = (requests[0].body as any).template;
@@ -107,19 +122,63 @@ describe('WhatsAppService.sendBillMessage', () => {
   it('logs weekly / bi-weekly / monthly bills by type, skips daily, and never throws', async () => {
     const execute = vi.fn(async () => []);
     mockRepo.getEntityManager = () => ({ getConnection: () => ({ execute }) });
-    const result = { status: 'SubmittedToProvider', messageId: 'wamid.1', recipient: 'x', formattedMessage: 'bill' } as const;
+    const result = {
+      status: 'SubmittedToProvider',
+      messageId: 'wamid.1',
+      recipient: 'x',
+      formattedMessage: 'bill',
+    } as const;
 
-    await service.logBill('u1', { to: '+91 98765-43210', customerName: 'A', ratePerLiter: 60, type: 'weekly' }, result);
+    await service.logBill(
+      'u1',
+      {
+        to: '+91 98765-43210',
+        customerName: 'A',
+        ratePerLiter: 60,
+        type: 'weekly',
+      },
+      result,
+    );
     expect(execute).toHaveBeenCalledTimes(1);
-    const [sql, params] = execute.mock.calls[0] as unknown as [string, unknown[]];
+    const [sql, params] = execute.mock.calls[0] as unknown as [
+      string,
+      unknown[],
+    ];
     expect(sql).toMatch(/ON CONFLICT \(did, cid, type, entry_date\)/);
-    expect(params).toEqual(['weekly', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'bill', 'wamid.1', 'u1', '9876543210']);
+    expect(params).toEqual([
+      'weekly',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      'bill',
+      'wamid.1',
+      'u1',
+      '9876543210',
+    ]);
 
-    await service.logBill('u1', { to: '919876543210', customerName: 'A', ratePerLiter: 60, type: 'daily' }, result);
+    await service.logBill(
+      'u1',
+      {
+        to: '919876543210',
+        customerName: 'A',
+        ratePerLiter: 60,
+        type: 'daily',
+      },
+      result,
+    );
     expect(execute).toHaveBeenCalledTimes(1);
 
     execute.mockRejectedValueOnce(new Error('db down'));
-    await expect(service.logBill('u1', { to: '919876543210', customerName: 'A', ratePerLiter: 60, type: 'monthly' }, result)).resolves.toBeUndefined();
+    await expect(
+      service.logBill(
+        'u1',
+        {
+          to: '919876543210',
+          customerName: 'A',
+          ratePerLiter: 60,
+          type: 'monthly',
+        },
+        result,
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it('sends daily bills using the 9-parameter daily_milk_delivery_update template', async () => {
@@ -292,7 +351,11 @@ describe('WhatsAppService.sendBillMessage', () => {
 
   it('skips customers with missing or invalid phone numbers in sendBulkDailyEntries', async () => {
     const mockUser = { uid: 'user-1' };
-    const mockDistributor = { id: 'dist-1', user: mockUser, dairyName: 'Test Dairy' };
+    const mockDistributor = {
+      id: 'dist-1',
+      user: mockUser,
+      dairyName: 'Test Dairy',
+    };
     const mockEntries = [
       { customer: { cid: 'c1' }, liters: 2, price: 60, total: 120 },
       { customer: { cid: 'c2' }, liters: 1.5, price: 60, total: 90 },
@@ -311,9 +374,15 @@ describe('WhatsAppService.sendBillMessage', () => {
     mockEmInstance.fork = vi.fn().mockReturnValue(mockEmInstance);
 
     (service as any).users = { findOne: vi.fn().mockResolvedValue(mockUser) };
-    (service as any).distributors = { findOne: vi.fn().mockResolvedValue(mockDistributor) };
-    (service as any).milkEntries = { find: vi.fn().mockResolvedValue(mockEntries) };
-    (service as any).customers = { find: vi.fn().mockResolvedValue(mockCustomers) };
+    (service as any).distributors = {
+      findOne: vi.fn().mockResolvedValue(mockDistributor),
+    };
+    (service as any).milkEntries = {
+      find: vi.fn().mockResolvedValue(mockEntries),
+    };
+    (service as any).customers = {
+      find: vi.fn().mockResolvedValue(mockCustomers),
+    };
     (service as any).messageLogs = {
       findOne: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockReturnValue({}),
@@ -449,7 +518,7 @@ describe('WhatsAppService.sendBillMessage', () => {
       expect(text).toContain('DAILY MILK COLLECTION UPDATE');
       expect(text).toContain('Suresh Kumar');
       expect(text).toContain('1.0 L @ ₹60.00/L');
-      expect(text).toContain('Today\'s Amount:* ₹60.00');
+      expect(text).toContain("Today's Amount:* ₹60.00");
       expect(text).toContain('TOTAL AMOUNT TO PAY: ₹60.00');
       expect(text).toContain('Dairy Desk');
     });
@@ -472,7 +541,8 @@ describe('WhatsAppService.sendBillMessage', () => {
           language: { code: 'en' },
         },
       });
-      const bodyParams = (requests[0].body as any).template.components[0].parameters;
+      const bodyParams = (requests[0].body as any).template.components[0]
+        .parameters;
       expect(bodyParams).toHaveLength(9);
     });
   });

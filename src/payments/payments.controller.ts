@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Headers, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+// Payment endpoints: Razorpay orders, verification and webhook.
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -19,6 +30,8 @@ export class PaymentsController {
     return this.payments.quote(req.user.sub, body);
   }
 
+  /** POST /api/create-order: Razorpay order for a plan.
+   */
   @Post('create-order')
   @HttpCode(200)
   createOrder(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
@@ -45,6 +58,8 @@ export class PaymentsController {
     return this.payments.resetForTesting(req.user.sub);
   }
 
+  /** POST /api/verify-payment: confirms a payment and turns the plan on.
+   */
   @Post('verify-payment')
   @HttpCode(200)
   verifyPayment(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
@@ -57,9 +72,14 @@ export class PaymentsController {
 export class RazorpayWebhookController {
   constructor(private readonly payments: PaymentsService) {}
 
+  /** POST /api/razorpay-webhook: Razorpay's server-side payment notice.
+   */
   @Post('razorpay-webhook')
   @HttpCode(200)
-  webhook(@Req() req: Request & { rawBody?: Buffer }, @Headers('x-razorpay-signature') signature?: string) {
+  webhook(
+    @Req() req: Request & { rawBody?: Buffer },
+    @Headers('x-razorpay-signature') signature?: string,
+  ) {
     return this.payments.handleWebhook(req.rawBody, signature, req.body);
   }
 }

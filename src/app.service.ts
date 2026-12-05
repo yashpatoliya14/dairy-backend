@@ -1,3 +1,4 @@
+// Mobile app version info: which version is latest and whether updating is forced.
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
@@ -23,7 +24,12 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 }
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
-const DEV = { version: '1.1.33', build: 95, apk: 'DairyDesk_v1.1.33_Dev.apk', size: '69.3 MB' };
+const DEV = {
+  version: '1.1.33',
+  build: 95,
+  apk: 'DairyDesk_v1.1.33_Dev.apk',
+  size: '69.3 MB',
+};
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
@@ -31,55 +37,57 @@ const DEV_NOTES =
   '• Extra messages no longer end with the month: unused messages carry over\n' +
   '• Your plan shows WhatsApp messages used and messages left\n' +
   '• Payment history: Settings > your plan > Payment history shows every plan and message purchase, with the payment ID for support\n' +
-          '• Security: entries saved offline stay with your account when someone else signs in on the phone; login data is not copied to phone backups\n' +
-          '• Back button asks before closing the app; screens refresh when you come back to the app\n' +
-          '• Same look for buttons, dialogs and headers everywhere; easier typing (Next / Done keys)\n' +
-          '• Play Store fixes: smaller, protected app code; full-screen display on Android 15; tablets can rotate\n' +
-          '• Payment QR is now saved to your account: it stays when you change phone, and another account never sees it. Please add your QR again once in Settings > Payment QR\n' +
-          '• Plans show the full price: monthly, or yearly with 10% off\n' +
-          '• Simpler payment bar: just Pay now\n' +
-          '• New look for your plan in Settings\n' +
-          '• Free trial: the Starter plan free for 30 days (100 customers, 100 messages)\n' +
-          '• Smoother Choose a plan screen with animated prices and cards\n' +
-          '• New plans: Starter ₹99 (100 customers, 100 messages), Standard ₹199 (200, 200), Custom 300 customers ₹299, 400 ₹399...\n' +
-          '• Send any message (daily, weekly, bi-weekly, monthly) on every plan\n' +
-          '• Buy extra messages at ₹0.25 each when you need more\n' +
-          '• 10% off on yearly plans\n' +
-          '• Upgrading your plan (or going monthly to yearly) takes off the unused part of your current plan\n' +
-          '• Messages tab opens instantly with your last list\n' +
-          '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
-          '• Clear "please wait" screen while your payment is confirmed\n' +
-          '• New animated "Plan activated" screen after payment\n' +
-          '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
-          '• Daily WhatsApp message uses the new template, in your app language\n' +
-          '• Other items are named "Other" by default: just enter the price, or tap the name to change it\n' +
-          '• Milk + / - buttons now change by 0.50 L\n' +
-          '• Fixed: plan renewal date could jump years ahead after switching plans\n' +
-          '• Payment QR now fills its box on the milk card PDF\n' +
-          '• Bill screen: the calendar now shows all 12 months to pick from\n' +
-          '• Home screen message count now includes weekly and monthly bills\n' +
-          '• 4 daily reminders by default: morning delivery, afternoon bill check, evening delivery, night messages\n' +
-          '• After sending a bill on WhatsApp the screen closes and shows a short confirmation\n' +
-          '• Add customer: type a name to pick from your phone contacts; name and mobile number fill in automatically\n' +
-          '• New, cleaner Choose a plan screen\n' +
-          '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills\n' +
-          '• Fixed: Change plan / Choose a plan opened a blank white page\n' +
-          '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
-          '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
-          '• Plan screens now in Hindi and Gujarati\n' +
-          '• Your plan turns on even if the app closes right after paying\n' +
-          '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
-          '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
-          '• Milk entries save instantly, even without internet\n' +
-          '• Every entry is kept on the phone and sent automatically until the server has it\n' +
-          '• A retry never adds milk twice\n' +
-          '• A badge on the home screen shows entries still waiting to sync\n' +
-          '• No popup after saving, so the next entry can start right away\n' +
-          '• Saving an entry now gives a short vibration and a green tick\n' +
-          '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
-          '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.33_Dev.apk';
+  '• Security: entries saved offline stay with your account when someone else signs in on the phone; login data is not copied to phone backups\n' +
+  '• Back button asks before closing the app; screens refresh when you come back to the app\n' +
+  '• Same look for buttons, dialogs and headers everywhere; easier typing (Next / Done keys)\n' +
+  '• Play Store fixes: smaller, protected app code; full-screen display on Android 15; tablets can rotate\n' +
+  '• Payment QR is now saved to your account: it stays when you change phone, and another account never sees it. Please add your QR again once in Settings > Payment QR\n' +
+  '• Plans show the full price: monthly, or yearly with 10% off\n' +
+  '• Simpler payment bar: just Pay now\n' +
+  '• New look for your plan in Settings\n' +
+  '• Free trial: the Starter plan free for 30 days (100 customers, 100 messages)\n' +
+  '• Smoother Choose a plan screen with animated prices and cards\n' +
+  '• New plans: Starter ₹99 (100 customers, 100 messages), Standard ₹199 (200, 200), Custom 300 customers ₹299, 400 ₹399...\n' +
+  '• Send any message (daily, weekly, bi-weekly, monthly) on every plan\n' +
+  '• Buy extra messages at ₹0.25 each when you need more\n' +
+  '• 10% off on yearly plans\n' +
+  '• Upgrading your plan (or going monthly to yearly) takes off the unused part of your current plan\n' +
+  '• Messages tab opens instantly with your last list\n' +
+  '• Plan renewal date is now always your purchase date + 1 month (or + 1 year)\n' +
+  '• Clear "please wait" screen while your payment is confirmed\n' +
+  '• New animated "Plan activated" screen after payment\n' +
+  '• Clearer plan payment bar: bigger price, monthly cost, your savings and messages per month\n' +
+  '• Daily WhatsApp message uses the new template, in your app language\n' +
+  '• Other items are named "Other" by default: just enter the price, or tap the name to change it\n' +
+  '• Milk + / - buttons now change by 0.50 L\n' +
+  '• Fixed: plan renewal date could jump years ahead after switching plans\n' +
+  '• Payment QR now fills its box on the milk card PDF\n' +
+  '• Bill screen: the calendar now shows all 12 months to pick from\n' +
+  '• Home screen message count now includes weekly and monthly bills\n' +
+  '• 4 daily reminders by default: morning delivery, afternoon bill check, evening delivery, night messages\n' +
+  '• After sending a bill on WhatsApp the screen closes and shows a short confirmation\n' +
+  '• Add customer: type a name to pick from your phone contacts; name and mobile number fill in automatically\n' +
+  '• New, cleaner Choose a plan screen\n' +
+  '• Send to all customers at once: choose Daily, Weekly, Bi-weekly or Monthly bills\n' +
+  '• Fixed: Change plan / Choose a plan opened a blank white page\n' +
+  '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
+  '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
+  '• Plan screens now in Hindi and Gujarati\n' +
+  '• Your plan turns on even if the app closes right after paying\n' +
+  '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
+  '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
+  '• Milk entries save instantly, even without internet\n' +
+  '• Every entry is kept on the phone and sent automatically until the server has it\n' +
+  '• A retry never adds milk twice\n' +
+  '• A badge on the home screen shows entries still waiting to sync\n' +
+  '• No popup after saving, so the next entry can start right away\n' +
+  '• Saving an entry now gives a short vibration and a green tick\n' +
+  '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
+  '• Future updates download inside the app\n' +
+  '• Release APK: DairyDesk_v1.1.33_Dev.apk';
 
+/** App version and update info for the mobile app.
+ */
 @Injectable()
 export class AppService {
   private readonly logger = new Logger(AppService.name);
@@ -97,38 +105,42 @@ export class AppService {
     size: '69.0 MB',
     notes:
       '• Cleaner Choose a plan screen; Custom plans now start at 301 customers\n' +
-            '• New plans: Starter, Standard and Custom. Choose and pay inside the app (Settings > Choose a plan)\n' +
-            '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
-            '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
-            '• Plan screens now in Hindi and Gujarati\n' +
-            '• Renew early and keep your remaining days; switching plans carries unused days over\n' +
-            '• Your plan turns on even if the app closes right after paying\n' +
-            '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
-            '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
-            '• Milk entries save instantly, even without internet\n' +
-            '• Every entry is kept on the phone and sent automatically until the server has it\n' +
-            '• A retry never adds milk twice\n' +
-            '• A badge on the home screen shows entries still waiting to sync\n' +
-            '• No popup after saving, so the next entry can start right away\n' +
-            '• Saving an entry now gives a short vibration and a green tick\n' +
-            '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
-            '• Future updates download inside the app\n' +
-            '• Release APK: DairyDesk_v1.1.16_Update.apk',
+      '• New plans: Starter, Standard and Custom. Choose and pay inside the app (Settings > Choose a plan)\n' +
+      '• New look for your plan in Settings: price, renewal date, trial days left and messages left this month\n' +
+      '• Plans screen opens on your current plan and shows the full price and savings before you pay\n' +
+      '• Plan screens now in Hindi and Gujarati\n' +
+      '• Renew early and keep your remaining days; switching plans carries unused days over\n' +
+      '• Your plan turns on even if the app closes right after paying\n' +
+      '• WhatsApp bills in English, Hindi and Gujarati, with weekly and bi-weekly bills\n' +
+      '• New milk card PDF, like the paper card, with your payment QR (Settings > Payment QR)\n' +
+      '• Milk entries save instantly, even without internet\n' +
+      '• Every entry is kept on the phone and sent automatically until the server has it\n' +
+      '• A retry never adds milk twice\n' +
+      '• A badge on the home screen shows entries still waiting to sync\n' +
+      '• No popup after saving, so the next entry can start right away\n' +
+      '• Saving an entry now gives a short vibration and a green tick\n' +
+      '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
+      '• Future updates download inside the app\n' +
+      '• Release APK: DairyDesk_v1.1.16_Update.apk',
   };
 
   constructor(private readonly configService?: ConfigService) {
     // The dev server (APP_ENV=development in its .env, or Render) serves the dev-server APK.
     const isDev =
-      this.configService?.get<string>('APP_ENV') === 'development' || this.configService?.get<string>('RENDER') === 'true';
+      this.configService?.get<string>('APP_ENV') === 'development' ||
+      this.configService?.get<string>('RENDER') === 'true';
     const live = AppService.LIVE;
     this.versionConfig = {
       latestVersion:
-        this.configService?.get<string>('APP_LATEST_VERSION') ?? (isDev ? DEV.version : live.version),
+        this.configService?.get<string>('APP_LATEST_VERSION') ??
+        (isDev ? DEV.version : live.version),
       buildNumber: Number(
-        this.configService?.get<string>('APP_BUILD_NUMBER') ?? (isDev ? DEV.build : live.build),
+        this.configService?.get<string>('APP_BUILD_NUMBER') ??
+          (isDev ? DEV.build : live.build),
       ),
       minSupportedVersion:
-        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ?? (isDev ? DEV.version : live.version),
+        this.configService?.get<string>('APP_MIN_SUPPORTED_VERSION') ??
+        (isDev ? DEV.version : live.version),
       forceUpdate:
         this.configService?.get<string>('APP_FORCE_UPDATE') === 'false'
           ? false
@@ -142,21 +154,28 @@ export class AppService {
       downloadUrl:
         this.configService?.get<string>('APP_DOWNLOAD_URL') ??
         `https://raw.githubusercontent.com/yashpatoliya14/dairy/apk-releases/${isDev ? DEV.apk : live.apk}`,
-      apkSize: this.configService?.get<string>('APP_APK_SIZE') ?? (isDev ? DEV.size : live.size),
+      apkSize:
+        this.configService?.get<string>('APP_APK_SIZE') ??
+        (isDev ? DEV.size : live.size),
       publishedAt: new Date().toISOString(),
     };
   }
 
+  /** Health check text.
+   */
   getHello(): string {
     return 'Dairy Desk API is running!';
   }
 
+  /** Compares the app's version with the latest one and says if an update is needed or forced.
+   */
   checkVersion(
     clientVersion?: string,
     clientBuild?: number,
   ): AppVersionCheckResult {
     const isVersionOutdated = clientVersion
-      ? this.compareVersions(this.versionConfig.latestVersion, clientVersion) > 0
+      ? this.compareVersions(this.versionConfig.latestVersion, clientVersion) >
+        0
       : false;
     const isBuildOutdated =
       clientBuild !== undefined
@@ -187,6 +206,8 @@ export class AppService {
     };
   }
 
+  /** First release APK found on this server's disk, or null.
+   */
   findLocalApkPath(): string | null {
     const candidatePaths = [
       path.resolve(process.cwd(), 'release', 'app-release.apk'),
@@ -213,6 +234,8 @@ export class AppService {
     return null;
   }
 
+  /** Compares "1.2.3" style versions: positive if v1 is newer.
+   */
   private compareVersions(v1: string, v2: string): number {
     const parts1 = v1.split('.').map((p) => parseInt(p, 10) || 0);
     const parts2 = v2.split('.').map((p) => parseInt(p, 10) || 0);

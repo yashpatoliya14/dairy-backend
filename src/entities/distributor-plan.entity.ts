@@ -17,7 +17,12 @@ export class DistributorPlan {
   @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })
   pid!: string;
 
-  @OneToOne(() => Distributor, { fieldName: 'did', owner: true, unique: true, deleteRule: 'cascade' })
+  @OneToOne(() => Distributor, {
+    fieldName: 'did',
+    owner: true,
+    unique: true,
+    deleteRule: 'cascade',
+  })
   distributor!: Rel<Distributor>; // Rel<>: see Distributor.plan
 
   /** null = free trial / no plan. */
@@ -58,7 +63,11 @@ export class DistributorPlan {
   @Property({ type: 'integer', fieldName: 'sent_day_count', default: 0 })
   sentDayCount?: number = 0;
 
-  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  @Property({
+    type: 'datetime',
+    fieldName: 'created_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+  })
   createdAt?: Date = new Date();
 
   @Property({
