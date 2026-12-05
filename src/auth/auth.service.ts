@@ -48,19 +48,6 @@ export class AuthService {
     private readonly mailService: MailService,
   ) { }
 
-  getMailDiagnostics(): Record<string, unknown> {
-    return this.mailService.getDiagnostics();
-  }
-
-  async testBrevoEmail(email: string) {
-    const clean = (email ?? '').trim().toLowerCase();
-    if (!isValidEmail(clean)) {
-      throw new BadRequestException('Please enter a valid email address');
-    }
-    await this.mailService.sendCode(clean, '888999', 'verify');
-    return { success: true, message: `Verification test email sent to ${clean} via Brevo` };
-  }
-
   async signup(dto: SignupDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();

@@ -89,7 +89,6 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
 
     mailService = {
       sendCode: vi.fn().mockResolvedValue(true),
-      getDiagnostics: vi.fn().mockReturnValue({}),
     };
 
     settingsService = {

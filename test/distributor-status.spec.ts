@@ -152,7 +152,6 @@ describe('Auth Service Inactive Distributor Protection', () => {
     };
     mockMailService = {
       sendCode: vi.fn().mockResolvedValue(undefined),
-      getDiagnostics: vi.fn().mockReturnValue({}),
     };
 
     authService = new AuthService(

@@ -36,7 +36,6 @@ describe('Admin Authentication & Role Separation', () => {
     };
     mailService = {
       sendCode: vi.fn().mockResolvedValue(true),
-      getDiagnostics: vi.fn().mockReturnValue({}),
     };
 
     authService = new AuthService(
