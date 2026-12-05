@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DistributorsService } from '../src/distributors/distributors.service.js';
 import { UnauthorizedException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AuthService } from '../src/auth/auth.service.js';
-import { JwtAuthGuard } from '../src/auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../src/guards/jwt-auth.guard.js';
 
 describe('Distributor Status & Inactivation Flow', () => {
   let distributorsService: DistributorsService;

@@ -1,7 +1,7 @@
 ﻿import { Body, Delete, Get, Patch, Put, Req, UseGuards, Controller } from '@nestjs/common';
 import { IsBoolean, IsNumber, IsOptional, Min } from 'class-validator';
 import type { Request } from 'express';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { SettingsService } from './settings.service.js';
 

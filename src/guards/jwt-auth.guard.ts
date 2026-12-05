@@ -8,7 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import type { Request } from 'express';
-import type { AuthenticatedUser } from './auth.types.js';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { User, UserRole } from '../entities/user.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
 

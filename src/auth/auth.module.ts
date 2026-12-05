@@ -6,8 +6,8 @@ import { Distributor } from '../entities/distributor.entity.js';
 import { User } from '../entities/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { JwtAuthGuard } from './jwt-auth.guard.js';
-import { AdminAuthGuard } from './admin-auth.guard.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
+import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 import { MailService } from './mail.service.js';
 
 @Module({

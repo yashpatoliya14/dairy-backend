@@ -12,7 +12,7 @@ import {
   CustomerFilterQuery,
 } from './distributors.service.js';
 import type { UpdatePlanBody } from './distributors.service.js';
-import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
+import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 
 @Controller('distributors')
 @UseGuards(AdminAuthGuard)

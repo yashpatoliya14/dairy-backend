@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { maskPhone } from '../common/redact.js';
+import { maskPhone } from '../utils/redact.js';
 import {
   BadGatewayException,
   ForbiddenException,
@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
-import { calculateEntryTotal, roundToCurrency } from '../customers/billing.utils.js';
+import { calculateEntryTotal, roundToCurrency } from '../utils/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
 import { istDayOf, planBlockReason, planSummary } from '../distributors/plan.js';
 import { BillDay, BillLang, localizedBillTemplate } from './bill-templates.js';

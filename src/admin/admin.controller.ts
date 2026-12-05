@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
+import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AdminService, type AdminPlanChange, type AdminQuotaChange } from './admin.service.js';
 

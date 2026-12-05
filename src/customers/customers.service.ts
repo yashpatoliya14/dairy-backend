@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { SettingsService } from '../settings/settings.service.js';
 import { SendWhatsAppDto } from './dto/send-whatsapp.dto.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
-import { calculateCustomerLedger, calculateEntryTotal, roundToCurrency, type RawMilkRecord } from './billing.utils.js';
+import { calculateCustomerLedger, calculateEntryTotal, roundToCurrency, type RawMilkRecord } from '../utils/billing.utils.js';
 import type { CreateOtherItemDto } from './dto/create-other-item.dto.js';
 import { planSummary } from '../distributors/plan.js';
 

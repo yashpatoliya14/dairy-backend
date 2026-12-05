@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ValidationPipe } from '@nestjs/common';
-import { RequestLoggingMiddleware } from './common/request-logging.middleware.js';
+import { RequestLoggingMiddleware } from './utils/request-logging.middleware.js';
 import { runMigration } from './migrations/run-migration.js';
 import express from 'express';
 import compression from 'compression';

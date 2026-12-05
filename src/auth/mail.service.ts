@@ -1,4 +1,4 @@
-import { maskEmail } from '../common/redact.js';
+import { maskEmail } from '../utils/redact.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';

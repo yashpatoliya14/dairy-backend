@@ -4,7 +4,7 @@ import {
   isPhoneNumber,
   isValidEmail,
   normalizePhone,
-} from '../src/auth/auth.utils.js';
+} from '../src/utils/auth.utils.js';
 
 describe('Auth Validation & Normalization Utils', () => {
   describe('Email validation', () => {

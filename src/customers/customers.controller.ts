@@ -1,4 +1,4 @@
-import { Limits, RateLimit } from '../common/rate-limit.js';
+import { Limits, RateLimit } from '../guards/rate-limit.guard.js';
 import {
   Body,
   Controller,
@@ -14,7 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CreateCustomerDto } from './dto/create-customer.dto.js';
 import { BulkCreateCustomersDto } from './dto/bulk-create-customers.dto.js';

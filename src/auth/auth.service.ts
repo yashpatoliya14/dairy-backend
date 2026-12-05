@@ -30,7 +30,7 @@ import {
   isPhoneNumber,
   isValidEmail,
   normalizePhone,
-} from './auth.utils.js';
+} from '../utils/auth.utils.js';
 
 @Injectable()
 export class AuthService {

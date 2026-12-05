@@ -7,7 +7,7 @@ import {
 import { AuthService } from '../src/auth/auth.service.js';
 import { User, UserRole } from '../src/entities/user.entity.js';
 import { Distributor } from '../src/entities/distributor.entity.js';
-import { AdminAuthGuard } from '../src/auth/admin-auth.guard.js';
+import { AdminAuthGuard } from '../src/guards/admin-auth.guard.js';
 import bcrypt from 'bcrypt';
 
 describe('Admin Authentication & Role Separation', () => {

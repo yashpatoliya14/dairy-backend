@@ -7,8 +7,8 @@ import {
 import { AuthService } from '../src/auth/auth.service.js';
 import { DistributorsService } from '../src/distributors/distributors.service.js';
 import { CustomersService } from '../src/customers/customers.service.js';
-import { AdminAuthGuard } from '../src/auth/admin-auth.guard.js';
-import { JwtAuthGuard } from '../src/auth/jwt-auth.guard.js';
+import { AdminAuthGuard } from '../src/guards/admin-auth.guard.js';
+import { JwtAuthGuard } from '../src/guards/jwt-auth.guard.js';
 import { User, UserRole } from '../src/entities/user.entity.js';
 import { Distributor } from '../src/entities/distributor.entity.js';
 import { Customer } from '../src/entities/customer.entity.js';

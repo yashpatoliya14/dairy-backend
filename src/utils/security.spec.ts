@@ -2,13 +2,13 @@ import { createHmac } from 'node:crypto';
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RateLimitGuard, RateLimiter, clientIp, Limits } from './rate-limit.js';
+import { RateLimitGuard, RateLimiter, clientIp, Limits } from '../guards/rate-limit.guard.js';
 import { maskEmail, maskPhone, redactForLog } from './redact.js';
 import { RequestLoggingMiddleware } from './request-logging.middleware.js';
 import { WhatsAppController } from '../whatsapp/whatsapp.controller.js';
 import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
 import { AuthController } from '../auth/auth.controller.js';
-import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
+import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 import { MailService } from '../auth/mail.service.js';
 
 describe('rate limiter', () => {

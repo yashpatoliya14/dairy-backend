@@ -5,7 +5,7 @@ import {
   calculateBillingPeriod,
   calculateBillingPeriodSummary,
   calculateCustomerLedger,
-} from './billing.utils.js';
+} from '../utils/billing.utils.js';
 
 describe('Central Billing Calculation & Accounting Rules', () => {
   it('1. calculates normal daily billing accurately', () => {

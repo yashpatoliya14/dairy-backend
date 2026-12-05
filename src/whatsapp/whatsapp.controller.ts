@@ -13,9 +13,9 @@
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { AdminAuthGuard } from '../auth/admin-auth.guard.js';
-import { Limits, RateLimit } from '../common/rate-limit.js';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
+import { Limits, RateLimit } from '../guards/rate-limit.guard.js';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { WhatsAppService } from './whatsapp.service.js';
 import { PlanService } from '../distributors/plan.service.js';
