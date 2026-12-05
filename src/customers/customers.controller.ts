@@ -260,18 +260,6 @@ export class CustomersController {
     return this.customersService.listPayments(request.user.sub, customerId);
   }
 
-  /** DELETE /customers/:id/payments/:paymentId: removes a payment. */
-  @Delete(':customerId/payments/:paymentId')
-  deletePaymentById(
-    @Req() request: AuthenticatedRequest,
-    @Param('customerId') customerId: string,
-    @Param('paymentId') paymentId: string,
-  ) {
-    return this.customersService.deletePayment(request.user.sub, customerId, {
-      paymentId,
-    });
-  }
-
   /** DELETE /customers/:id/payments?year&month: removes a month's payment. */
   @Delete(':customerId/payments')
   deletePaymentByMonth(

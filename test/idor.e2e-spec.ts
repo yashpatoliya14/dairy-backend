@@ -166,8 +166,6 @@ describe.skipIf(!DB)(
         ['delete', `/customers/${aCustomer}/entries/${bEntry}`],
         ['delete', `/customers/${bCustomer}/other-items/${bItem}`],
         ['delete', `/customers/${aCustomer}/other-items/${bItem}`],
-        ['delete', `/customers/${bCustomer}/payments/${bPayment}`],
-        ['delete', `/customers/${aCustomer}/payments/${bPayment}`],
         [
           'delete',
           `/customers/${bCustomer}/payments?year=${year}&month=${month}`,

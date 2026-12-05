@@ -1168,17 +1168,15 @@ export class CustomersService {
     }
   }
 
-  /** Deletes a payment by id or by month. */
+  /** Deletes a customer's payment for one month. */
   async deletePayment(
     userId: string,
     customerId: string,
-    options: { year?: number; month?: number; paymentId?: string },
+    options: { year?: number; month?: number },
   ) {
     const customer = await this.customerFor(userId, customerId);
     const where: Record<string, any> = { customer };
-    if (options.paymentId) {
-      where.pid = options.paymentId;
-    } else if (options.year && options.month) {
+    if (options.year && options.month) {
       where.year = options.year;
       where.month = options.month;
     } else {
