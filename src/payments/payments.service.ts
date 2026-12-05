@@ -44,14 +44,14 @@ export class PaymentsService {
   async quote(userId: string, body: unknown) {
     const s = this.selection(body);
     const d = await this.distributorFor(userId);
-    return { selection: s, ...upgradeQuote(d, s) };
+    return { selection: s, ...upgradeQuote(d.plan!, s) };
   }
 
   async createOrder(userId: string, body: unknown) {
     const s = this.selection(body);
     const { keyId, keySecret } = this.keys();
     const d = await this.distributorFor(userId);
-    const q = upgradeQuote(d, s);
+    const q = upgradeQuote(d.plan!, s);
     if (q.blocked) throw new BadRequestException(q.blocked);
     const amount = Math.round(q.payNow * 100); // paise, after the current plan's credit
     if (!Number.isInteger(amount) || amount < 100) throw new BadRequestException('Amount must be at least ₹1');
@@ -81,7 +81,7 @@ export class PaymentsService {
     if (typeof messages === 'string') throw new BadRequestException(messages);
     const { keyId, keySecret } = this.keys();
     const d = await this.distributorFor(userId);
-    if (planSummary(d).status === 'expired')
+    if (planSummary(d.plan!).status === 'expired')
       throw new BadRequestException('Your plan has ended. Renew it first, then buy extra messages.');
     const { price } = quoteTopup(messages);
     const amount = Math.round(price * 100); // paise
@@ -126,10 +126,10 @@ export class PaymentsService {
   async resetForTesting(userId: string) {
     if (!this.resetAllowed()) throw new ForbiddenException('Plan reset is only available on the test server.');
     const d = await this.distributorFor(userId);
-    resetPlan(d);
+    resetPlan(d.plan!);
     await this.distributors.getEntityManager().flush();
     this.log.warn(`Plan reset for testing: did=${d.did}`);
-    return { success: true, plan: planSummary(d) };
+    return { success: true, plan: planSummary(d.plan!) };
   }
 
   async verifyPayment(userId: string, body: any) {
@@ -144,12 +144,12 @@ export class PaymentsService {
 
     const d = await this.distributorFor(userId);
     const paid = await this.markPaid(orderId, paymentId, d.did);
-    if (paid) return { success: true, plan: planSummary(paid) };
+    if (paid) return { success: true, plan: planSummary(paid.plan!) };
     // Already applied (by the webhook or an earlier verify): just return the plan.
     const known = await this.conn().execute('SELECT 1 FROM plan_payments WHERE order_id = ? AND did = ?', [orderId, d.did]);
     if (!known.length) throw new BadRequestException('Unknown order');
-    await this.distributors.getEntityManager().refresh(d);
-    return { success: true, plan: planSummary(d) };
+    await this.distributors.getEntityManager().refresh(d.plan!);
+    return { success: true, plan: planSummary(d.plan!) };
   }
 
   /**
@@ -187,8 +187,8 @@ export class PaymentsService {
       const d = await em.findOneOrFail(Distributor, { did: rows[0].did }, { refresh: true });
       const sel = rows[0].selection;
       // Same table and flow for plans and top-ups; a top-up row stores { topup: messages }.
-      if (sel.topup) applyTopup(d, sel.topup);
-      else applySelection(d, sel);
+      if (sel.topup) applyTopup(d.plan!, sel.topup);
+      else applySelection(d.plan!, sel);
       await em.flush();
       this.log.log(
         `Plan paid: did=${d.did} order=${orderId} payment=${paymentId} ${sel.topup ? `topup=${sel.topup}` : `tier=${sel.tier}`}`,

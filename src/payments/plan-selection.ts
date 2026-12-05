@@ -6,6 +6,7 @@ import {
   PLAN_MAX_CUSTOMERS,
   PLAN_PERIODS,
   PLAN_TIERS,
+  TRIAL_QUOTA,
   type PlanFields,
   type PlanTier,
   TIER_PERIODS,
@@ -97,28 +98,29 @@ export function upgradeQuote(d: PlanFields, s: PlanSelection, now = new Date()) 
   };
 }
 
-/** Test-server reset: no plan, no extra messages, nothing used, and a fresh 30-day trial. */
+/** Test-server reset: no plan, nothing used, and a fresh 30-day trial with its messages. */
 export function resetPlan(d: PlanFields, now = new Date()) {
   d.planTier = null;
   d.planCustomers = null;
   d.planStartedAt = null;
   d.planPeriodMonths = 1;
-  d.planWeekly = false;
-  d.planBiweekly = false;
-  d.planDaily = false;
-  d.planQr = false;
-  d.topupMessages = 0;
-  d.topupMonth = null;
-  d.quotaUsed = 0;
-  d.quotaMonth = null;
+  d.messagesLeft = TRIAL_QUOTA;
+  d.messagesUsed = 0;
   d.trialStartedAt = now;
 }
 
-/** Adds bought messages to this month's top-up (a new month starts from zero). */
-export function applyTopup(d: PlanFields, messages: number, now = new Date()) {
-  const month = planSummary(d, now).month;
-  d.topupMessages = (d.topupMonth === month ? (d.topupMessages ?? 0) : 0) + messages;
-  d.topupMonth = month;
+/** Adds bought (or admin-given) messages to the balance; they never expire on their own. */
+export function applyTopup(d: PlanFields, messages: number) {
+  d.messagesLeft = (d.messagesLeft ?? 0) + messages;
+}
+
+/** Messages a plan gives: 1 per customer per month of the period. */
+export const selectionMessages = (s: PlanSelection) => selectionCustomers(s) * s.periodMonths;
+
+/** Adds a plan's messages to the balance (unused ones carry over) and starts counting use afresh. */
+export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
+  d.messagesLeft = (d.messagesLeft ?? 0) + selectionMessages(s);
+  d.messagesUsed = 0;
 }
 
 /**
@@ -130,13 +132,9 @@ export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()
   const start = now;
   d.planTier = s.tier;
   d.planCustomers = selectionCustomers(s);
-  // Old per-kind add-ons: every plan now sends any kind, so they are cleared.
-  d.planWeekly = false;
-  d.planBiweekly = false;
-  d.planDaily = false;
-  d.planQr = false;
   d.planPeriodMonths = s.periodMonths;
   d.planStartedAt = start;
+  grantPlanMessages(d, s);
 }
 
 /** Hex HMAC-SHA256 of `payload` with `secret`, compared in constant time. */

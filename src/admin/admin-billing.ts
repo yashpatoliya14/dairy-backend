@@ -92,7 +92,11 @@ export function summarizeRevenue(rows: PaymentRow[]) {
   };
 }
 
-/** Plan counts and this month's WhatsApp usage across all dairies. */
+/**
+ * Plan counts and WhatsApp usage across all dairies.
+ * shortcut: "this month" counts messages used since each dairy's last plan purchase, not the calendar
+ * month; count from message_logs once every message type is logged there.
+ */
 export function summarizeDairies(dairies: PlanFields[], now = new Date()) {
   let paying = 0, trial = 0, expired = 0, expiringSoon = 0, messages = 0;
   const week = 7 * 86_400_000;

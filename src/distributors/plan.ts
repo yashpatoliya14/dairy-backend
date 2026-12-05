@@ -15,8 +15,9 @@ export const TOPUP_PRICE = 0.25; // ₹ per extra message a dairy buys: cost 0.1
 export const TOPUP_MIN = 100; // smallest top-up, in messages
 export const TOPUP_MAX = 100_000;
 
-// Every plan: 1 WhatsApp message per customer per month, any kind (daily, weekly, bi-weekly,
-// monthly). Need more? Buy extra messages (top-up) at TOPUP_PRICE.
+// Every plan gives 1 WhatsApp message per customer per month of the period, added to the
+// distributor's balance on purchase (yearly: 12 months' worth at once). Any kind of message
+// (daily, weekly, bi-weekly, monthly) uses one. Need more? Buy extra messages (top-up) at TOPUP_PRICE.
 export const PLAN_TIERS = {
   starter: { customers: 100, price: 99 },
   standard: { customers: 200, price: 199 },
@@ -27,7 +28,7 @@ export const CUSTOM_STEP = 100;
 export const CUSTOM_PRICE_PER_CUSTOMER = 1;
 export const CUSTOM_DISCOUNT = 1; // ₹ off the monthly total, so prices end in 99
 
-// Billing period in months -> discount on the monthly price. Quota is always per month.
+// Billing period in months -> discount on the monthly price.
 export const PLAN_PERIODS: Record<number, { label: string; discount: number }> = {
   1: { label: 'Monthly', discount: 0 },
   12: { label: 'Yearly', discount: 0.1 },
@@ -40,34 +41,33 @@ export const TIER_PERIODS = [1, 12];
 
 export type MessageKind = 'daily' | 'weekly' | 'biweekly' | 'bill';
 
+/** The DistributorPlan fields the plan rules read and write. */
 export interface PlanFields {
   planTier?: string | null;
   planCustomers?: number | null;
-  planDaily?: boolean;
-  planWeekly?: boolean;
-  planBiweekly?: boolean;
-  planQr?: boolean;
   planPeriodMonths?: number;
   planStartedAt?: Date | string | null;
   createdAt?: Date | string | null;
-  /** Set when a test reset restarts the free trial; otherwise the trial runs from signup. */
+  /** Start of the free trial; falls back to createdAt. */
   trialStartedAt?: Date | string | null;
-  quotaMonth?: string | null;
-  quotaUsed?: number;
-  /** Extra messages bought for topupMonth (YYYY-MM, IST). */
-  topupMonth?: string | null;
-  topupMessages?: number;
+  /** Messages the distributor can still send. */
+  messagesLeft?: number;
+  /** Messages sent since the last plan purchase. */
+  messagesUsed?: number;
 }
 
-/** Quota month in IST, e.g. "2026-11". */
 /** Today's date (YYYY-MM-DD) in India time. */
 export function istDayOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
+/** Month (YYYY-MM) in India time. */
 export function quotaMonthOf(now: Date) {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
 }
+
+/** Trial start for a plan row made now: accounts older than plans get their trial from launch. */
+export const trialStartFor = (signup: Date) => (signup < PLAN_LAUNCH ? PLAN_LAUNCH : signup);
 
 /** Price, quota, WhatsApp cost and margin for a Custom plan: ₹1 a customer less ₹1, 1 message each. */
 export function planPrice(customers: number, months = 1) {
@@ -122,29 +122,26 @@ export function planSummary(d: PlanFields, now = new Date()) {
   // A plan with no start date (old admin-set plans) never lapses on its own.
   const paid = hasPlan && !(renewsAt && now >= renewsAt);
   const status = paid ? 'active' : !hasPlan && now < trialEndsAt ? 'trial' : 'expired';
-  const month = quotaMonthOf(now);
-  const used = d.quotaMonth === month ? (d.quotaUsed ?? 0) : 0;
+  const used = d.messagesUsed ?? 0;
+  const left = d.messagesLeft ?? 0;
   // Priced even when lapsed, so the app can show the renewal price.
   const pricing = tier
     ? tierPrice(d.planTier as FixedTier, months)
     : hasPlan
       ? planPrice(d.planCustomers!, months)
       : null;
-  const topup = d.topupMonth === month ? (d.topupMessages ?? 0) : 0;
-  const all = status === 'trial';
   const lapsed = status === 'expired';
 
   return {
     status,
     tier: tier ? (d.planTier as FixedTier) : hasPlan ? ('custom' as const) : null,
-    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : all ? TRIAL_CUSTOMERS : null,
+    customers: tier ? tier.customers : hasPlan ? d.planCustomers! : status === 'trial' ? TRIAL_CUSTOMERS : null,
     // No per-kind locks: any message kind can be sent while the plan or trial is on.
     features: { monthly: !lapsed, biweekly: !lapsed, weekly: !lapsed, daily: !lapsed, qr: !lapsed },
-    // Plan messages plus extra messages bought this month.
-    quota: (paid ? pricing!.quota : all ? TRIAL_QUOTA : 0) + (lapsed ? 0 : topup),
-    topup,
+    // Messages from the plan and top-ups: sent so far plus still left. Nothing can be sent once lapsed.
+    quota: lapsed ? 0 : used + left,
     used,
-    month,
+    left: lapsed ? 0 : left,
     trialEndsAt: trialEndsAt.toISOString(),
     price: pricing?.price ?? 0,
     whatsappCost: pricing?.whatsappCost ?? 0,
@@ -169,7 +166,7 @@ export function planBlockReason(
     return plan.tier
       ? 'Your plan has ended. Renew it in Settings > Choose a plan to keep sending WhatsApp messages.'
       : 'Your 30-day free trial has ended. Choose a plan in Settings to keep sending WhatsApp messages.';
-  if (plan.used + count > plan.quota)
-    return `This month's WhatsApp messages are used up (${plan.used}/${plan.quota}). Buy extra messages in Settings > Choose a plan.`;
+  if (count > plan.left)
+    return `Your WhatsApp messages are used up (${plan.left} left, ${count} needed). Buy extra messages in Settings > Choose a plan.`;
   return null;
 }

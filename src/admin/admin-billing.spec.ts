@@ -53,8 +53,8 @@ describe('admin revenue', () => {
   it('summarizes dairies: paying, trial, expired, expiring this week, messages and WhatsApp cost', () => {
     const old = new Date('2026-01-01');
     const s = summarizeDairies([
-      { createdAt: old, planTier: 'standard', planStartedAt: '2027-03-01T00:00:00Z', quotaMonth: '2027-03', quotaUsed: 40 },
-      { createdAt: old, planTier: 'starter', planStartedAt: '2027-02-18T00:00:00Z', quotaMonth: '2027-03', quotaUsed: 10 },
+      { createdAt: old, planTier: 'standard', planStartedAt: '2027-03-01T00:00:00Z', messagesUsed: 40 },
+      { createdAt: old, planTier: 'starter', planStartedAt: '2027-02-18T00:00:00Z', messagesUsed: 10 },
       { createdAt: new Date('2027-03-10') },
       { createdAt: old },
     ], now);

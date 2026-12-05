@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { planSummary } from '../distributors/plan.js';
 import { AdminService } from './admin.service.js';
 
-/** AdminService over one in-memory dairy; audit rows are captured. */
-function setup(d: any = { did: 'd1', createdAt: new Date('2026-01-01') }) {
+/** AdminService over one in-memory dairy; `d` is its plan row. Audit rows are captured. */
+function setup(d: any = { createdAt: new Date('2026-01-01') }) {
   const audit: any[][] = [];
   const execute = vi.fn(async (sql: string, params: any[]) => {
     if (sql.startsWith('INSERT INTO admin_audit')) audit.push(params);
@@ -11,8 +11,8 @@ function setup(d: any = { did: 'd1', createdAt: new Date('2026-01-01') }) {
   });
   const flush = vi.fn();
   const repo = {
-    findOne: vi.fn(async () => d),
-    findAll: vi.fn(async () => [d]),
+    findOne: vi.fn(async () => ({ did: 'd1', plan: d })),
+    findAll: vi.fn(async () => [{ did: 'd1', plan: d }]),
     getEntityManager: () => ({ flush, getConnection: () => ({ execute }) }),
   };
   return { service: new AdminService(repo as any), d, audit, flush };
@@ -22,7 +22,8 @@ describe('AdminService', () => {
   it('sets a plan, starting today, and records who changed what', async () => {
     const { service, d, audit } = setup();
     const res = await service.changePlan('admin-1', 'd1', { tier: 'standard', periodMonths: 12, note: 'paid in cash' });
-    expect(res.plan).toMatchObject({ status: 'active', tier: 'standard', customers: 200, periodMonths: 12 });
+    // A yearly plan gives all 12 months of messages at once.
+    expect(res.plan).toMatchObject({ status: 'active', tier: 'standard', customers: 200, periodMonths: 12, quota: 2400 });
     expect(d.planStartedAt).toBeInstanceOf(Date);
     expect(audit).toHaveLength(1);
     const [admin, did, action, before, after, note] = audit[0];
@@ -45,20 +46,19 @@ describe('AdminService', () => {
     await service.changePlan('a', 'd1', { tier: 'custom', customers: 450 });
     expect(planSummary(d)).toMatchObject({ tier: 'custom', customers: 450, quota: 450 });
     await service.changePlan('a', 'd1', { restartTrial: true });
-    expect(planSummary(d).status).toBe('trial');
+    expect(planSummary(d)).toMatchObject({ status: 'trial', quota: 100, used: 0 });
     await expect(service.changePlan('a', 'd1', { tier: 'gold' as any })).rejects.toThrow(/tier must be/);
     await expect(service.changePlan('a', 'd1', { tier: 'custom' })).rejects.toThrow(/customers/);
     await expect(service.changePlan('a', 'd1', { tier: 'starter', periodMonths: 6 })).rejects.toThrow(/periodMonths/);
     await expect(service.changePlan('a', 'd1', { extendDays: -1 })).rejects.toThrow(/extendDays/);
   });
 
-  it('adds messages for this month and resets usage, with an audit row each', async () => {
-    const month = planSummary({}).month;
-    const { service, d, audit } = setup({ did: 'd1', createdAt: new Date('2026-01-01'), planTier: 'starter', planStartedAt: new Date(), quotaMonth: month, quotaUsed: 90 });
+  it('adds messages and gives back used ones, with an audit row each', async () => {
+    const { service, d, audit } = setup({ createdAt: new Date('2026-01-01'), planTier: 'starter', planStartedAt: new Date(), messagesLeft: 10, messagesUsed: 90 });
     await service.changeQuota('a', 'd1', { addMessages: 200 });
-    expect(planSummary(d)).toMatchObject({ quota: 300, used: 90, topup: 200 });
+    expect(planSummary(d)).toMatchObject({ quota: 300, used: 90, left: 210 });
     await service.changeQuota('a', 'd1', { resetUsage: true });
-    expect(planSummary(d).used).toBe(0);
+    expect(planSummary(d)).toMatchObject({ quota: 300, used: 0, left: 300 });
     await expect(service.changeQuota('a', 'd1', { addMessages: 0 })).rejects.toThrow(/addMessages/);
     expect(audit.map((r) => r[2])).toEqual(['quota', 'quota']);
   });

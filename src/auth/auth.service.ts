@@ -12,6 +12,8 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
+import { DistributorPlan } from '../entities/distributor-plan.entity.js';
+import { TRIAL_QUOTA } from '../distributors/plan.js';
 import { User, UserRole } from '../entities/user.entity.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
@@ -163,10 +165,18 @@ export class AuthService {
       isActive: true,
     });
     const em = this.users.getEntityManager();
+    // Every distributor starts on the free trial with its messages.
+    const plan = em.create(DistributorPlan, {
+      pid: randomUUID(),
+      distributor,
+      trialStartedAt: new Date(),
+      messagesLeft: TRIAL_QUOTA,
+      messagesUsed: 0,
+    });
     const code = this.createCode();
     user.verificationCodeHash = this.hashCode(code);
     user.verificationExpiresAt = this.expiresAt();
-    em.persist([user, distributor]);
+    em.persist([user, distributor, plan]);
     await em.flush();
 
     // Dispatch verification email via Brevo

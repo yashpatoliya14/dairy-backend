@@ -7,13 +7,10 @@ import { User } from '../entities/user.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { PaymentEntry } from '../entities/payment-entry.entity.js';
 import { PLAN_MAX_CUSTOMERS, PLAN_PERIODS, isPlanCustomers, planSummary } from './plan.js';
+import { grantPlanMessages } from '../payments/plan-selection.js';
 
 export interface UpdatePlanBody {
   customers: number | null;
-  daily?: boolean;
-  weekly?: boolean;
-  biweekly?: boolean;
-  qr?: boolean;
   periodMonths?: number;
 }
 
@@ -116,7 +113,7 @@ export class DistributorsService {
         },
         customerCount: stats.total,
         activeCustomerCount: stats.active,
-        plan: planSummary(d),
+        plan: planSummary(d.plan!),
       };
     });
   }
@@ -591,26 +588,24 @@ export class DistributorsService {
     if (!PLAN_PERIODS[periodMonths]) {
       throw new BadRequestException(`periodMonths must be one of ${Object.keys(PLAN_PERIODS).join(', ')}`);
     }
-    // A new, changed or lapsed (admin renewal) paid plan starts a fresh billing period today.
+    const plan = distributor.plan!;
+    // A new, changed or lapsed (admin renewal) paid plan starts a fresh billing period today, with its messages.
     if (
       customers !== null &&
-      (customers !== distributor.planCustomers ||
-        periodMonths !== distributor.planPeriodMonths ||
-        !distributor.planStartedAt ||
-        planSummary(distributor).status === 'expired')
+      (customers !== plan.planCustomers ||
+        periodMonths !== plan.planPeriodMonths ||
+        !plan.planStartedAt ||
+        planSummary(plan).status === 'expired')
     ) {
-      distributor.planStartedAt = new Date();
+      plan.planStartedAt = new Date();
+      grantPlanMessages(plan, { tier: 'custom', periodMonths, customers });
     }
-    if (customers === null) distributor.planStartedAt = null;
-    distributor.planPeriodMonths = periodMonths;
-    distributor.planCustomers = customers;
-    distributor.planTier = customers === null ? null : 'custom';
-    distributor.planDaily = body.daily === true;
-    distributor.planWeekly = body.weekly === true;
-    distributor.planBiweekly = body.biweekly === true;
-    distributor.planQr = body.qr === true;
+    if (customers === null) plan.planStartedAt = null;
+    plan.planPeriodMonths = periodMonths;
+    plan.planCustomers = customers;
+    plan.planTier = customers === null ? null : 'custom';
     await this.distributors.getEntityManager().flush();
-    return { success: true, did, plan: planSummary(distributor) };
+    return { success: true, did, plan: planSummary(plan) };
   }
 
   async listCustomers(filter: CustomerFilterQuery) {

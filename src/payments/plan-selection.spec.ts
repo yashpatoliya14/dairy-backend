@@ -53,24 +53,30 @@ describe('plan selection', () => {
     expect(quoteTopup(500)).toEqual({ messages: 500, price: 125 });
   });
 
-  it('applies a paid Starter plan: active, 100 customers, 100 messages of any kind', () => {
+  it('applies a paid yearly Starter plan: active, 100 customers, 12 months of messages at once', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'starter', periodMonths: 12 }), now);
     const p = planSummary(d, now);
-    expect(p).toMatchObject({ status: 'active', tier: 'starter', customers: 100, quota: 100, periodMonths: 12 });
+    expect(p).toMatchObject({ status: 'active', tier: 'starter', customers: 100, quota: 1200, periodMonths: 12 });
     expect(planBlockReason(p, 'daily', 1)).toBeNull();
   });
 
-  it('a top-up adds to this month and starts again next month', () => {
+  it('top-ups add to the balance and do not reset with the month', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now);
-    applyTopup(d, 300, now);
-    applyTopup(d, 200, now);
+    applyTopup(d, 300);
+    applyTopup(d, 200);
     expect(planSummary(d, now).quota).toBe(700);
-    applyTopup(d, 100, new Date('2027-03-20T10:00:00Z'));
-    expect(planSummary(d, new Date('2027-03-20T10:00:00Z')).quota).toBe(800);
-    applyTopup(d, 100, new Date('2027-04-02T10:00:00Z'));
-    expect(d.topupMessages).toBe(100);
+    expect(planSummary(d, new Date('2027-03-31T10:00:00Z')).quota).toBe(700);
+  });
+
+  it('a renewal adds the plan messages to what is left and counts use afresh', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now);
+    d.messagesLeft = 30;
+    d.messagesUsed = 170;
+    applySelection(d, sel({ tier: 'standard' }), new Date('2027-04-01T10:00:00Z'));
+    expect(d).toMatchObject({ messagesLeft: 230, messagesUsed: 0 });
   });
 });
 
@@ -111,12 +117,11 @@ describe('test reset', () => {
   it('clears plan, extra messages and usage, and restarts the free trial', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'custom', customers: 500, periodMonths: 12 }), now);
-    applyTopup(d, 1000, now);
-    d.quotaMonth = '2027-03';
-    d.quotaUsed = 400;
+    applyTopup(d, 1000);
+    d.messagesUsed = 400;
     resetPlan(d, now);
     const p = planSummary(d, now);
-    expect(p).toMatchObject({ status: 'trial', tier: null, customers: 100, quota: 100, used: 0, topup: 0 });
+    expect(p).toMatchObject({ status: 'trial', tier: null, customers: 100, quota: 100, used: 0, left: 100 });
     // After a reset any plan can be bought again: nothing is a downgrade any more.
     expect(downgradeReason(d, sel({ tier: 'starter' }), now)).toBeNull();
   });

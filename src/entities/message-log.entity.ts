@@ -18,10 +18,17 @@ export enum MessageDeliveryStatus {
   FAILED = 'failed',
 }
 
-@Entity({ tableName: 'daily_message_logs' })
-@Unique({ properties: ['distributor', 'customer', 'entryDate'] })
+export enum MessageType {
+  DAILY = 'daily',
+  WEEKLY = 'weekly',
+  BIWEEKLY = 'biweekly',
+  MONTHLY = 'monthly',
+}
+
+@Entity({ tableName: 'message_logs' })
+@Unique({ properties: ['distributor', 'customer', 'type', 'entryDate'] })
 @Index({ properties: ['distributor', 'entryDate'] })
-export class DailyMessageLog {
+export class MessageLog {
   @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })
   id!: string;
 
@@ -33,6 +40,9 @@ export class DailyMessageLog {
 
   @ManyToOne(() => User, { fieldName: 'uid' })
   user!: User;
+
+  @Property({ type: 'string', fieldName: 'type', default: MessageType.DAILY })
+  type: MessageType = MessageType.DAILY;
 
   @Property({ type: 'date', fieldName: 'entry_date' })
   entryDate!: Date;

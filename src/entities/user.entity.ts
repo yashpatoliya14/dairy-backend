@@ -80,4 +80,15 @@ export class User {
 
   @Property({ type: 'boolean', fieldName: 'is_active', default: true })
   isActive = true;
+
+  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  createdAt?: Date = new Date();
+
+  @Property({
+    type: 'datetime',
+    fieldName: 'updated_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+    onUpdate: () => new Date(),
+  })
+  updatedAt?: Date = new Date();
 }

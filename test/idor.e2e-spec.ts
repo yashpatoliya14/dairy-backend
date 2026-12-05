@@ -77,7 +77,7 @@ describe.skipIf(!DB)('IDOR: one dairy cannot reach another dairy’s data', () =
   afterAll(async () => {
     if (!orm) return;
     for (const d of [A, B]) {
-      for (const t of ['daily_message_logs', 'milk_entries', 'payment_entries']) {
+      for (const t of ['message_logs', 'milk_entries', 'payment_entries']) {
         await sql(`DELETE FROM ${t} WHERE cid IN (SELECT cid FROM customers WHERE did = ?)`, [d.did]).catch(() => {});
       }
       await sql(`DELETE FROM other_items WHERE did = ?`, [d.did]).catch(() => {});

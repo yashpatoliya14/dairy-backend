@@ -39,3 +39,23 @@ Whenever modifying, fixing, or adding any feature to the Flutter mobile app (\da
 2. **Sync Backend Config**: In \ackend/src/app.service.ts\ (and \pp.controller.spec.ts\), update \latestVersion\, \uildNumber\, \minSupportedVersion\, \orceUpdate: true\, and user-facing eleaseNotes\.
 3. **Mandatory Dashboard Gate**: An outdated APK MUST NOT display the dashboard. \DashboardController.load()\ checks for updates on startup, halts loading if outdated, and presents the full-screen \AppUpdateScreen\.
 4. **Compile & Publish**: Run \lutter build apk --release\, copy to \dairy/release/app-release.apk\, publish GitHub Release via \gh release create\, commit backend changes to GitHub, and trigger Render deploy.
+
+## Database entities: timestamps
+
+Every entity in `src/entities` has `createdAt` and `updatedAt`, mapped to `created_at` / `updated_at`, in this exact form:
+
+```ts
+  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  createdAt?: Date = new Date();
+
+  @Property({
+    type: 'datetime',
+    fieldName: 'updated_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+    onUpdate: () => new Date(),
+  })
+  updatedAt?: Date = new Date();
+```
+
+- New table or entity: add both columns to `src/migrations/run-migration.ts` as `timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP` (`ADD COLUMN IF NOT EXISTS` for an existing table).
+- Raw SQL `UPDATE` (or `INSERT ... ON CONFLICT DO UPDATE`) must also set `updated_at = now()`: the ORM's `onUpdate` does not run for raw SQL.

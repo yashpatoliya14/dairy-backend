@@ -528,7 +528,7 @@ describe('CustomersService - Milk Entries & Card', () => {
 
   it('bulkCreate ensures static sequential unique numbers starting after highest existing customer', async () => {
     const fakeUser = { uid: 'u1' };
-    const fakeDistributor = { did: 'd1', user: fakeUser };
+    const fakeDistributor = { did: 'd1', user: fakeUser, plan: {} };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.count = vi.fn().mockResolvedValue(0); // trial (Starter) checks room for new customers
@@ -562,7 +562,7 @@ describe('CustomersService - Milk Entries & Card', () => {
   it('blocks adding customers past the paid plan limit (single and bulk)', async () => {
     const fakeUser = { uid: 'u1' };
     // Starter (100 customers) started today, so it is active.
-    const fakeDistributor = { did: 'd1', user: fakeUser, planTier: 'starter', planPeriodMonths: 1, planStartedAt: new Date() };
+    const fakeDistributor = { did: 'd1', user: fakeUser, plan: { planTier: 'starter', planPeriodMonths: 1, planStartedAt: new Date() } };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockSettingsService.valuesFor.mockResolvedValue({ defaultLiters: 1, defaultPrice: 60 });

@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
-import { MessageKind, istDayOf, planBlockReason, planSummary, quotaMonthOf } from './plan.js';
+import { MessageKind, istDayOf, planBlockReason, planSummary } from './plan.js';
 
 @Injectable()
 export class PlanService {
@@ -11,22 +11,21 @@ export class PlanService {
     private readonly distributors: EntityRepository<Distributor>,
   ) {}
 
-  /** Reserve `count` messages from this month's quota or throw a user-facing 403. */
+  /** Take `count` messages off the distributor's balance or throw a user-facing 403. */
   async consume(did: string, kind: MessageKind, count = 1) {
     const d = await this.distributors.findOneOrFail({ did }, { refresh: true });
-    const plan = planSummary(d);
+    const plan = planSummary(d.plan!);
     const reason = planBlockReason(plan, kind, count);
     if (reason) throw new ForbiddenException(reason);
 
-    // Atomic so parallel bulk sends cannot overshoot the quota.
-    const month = quotaMonthOf(new Date());
-    const used = `(CASE WHEN quota_month = ? THEN quota_used ELSE 0 END + ?)`;
+    // Atomic so parallel bulk sends cannot overshoot the balance.
     const rows = await this.distributors.getEntityManager().getConnection().execute(
-      `UPDATE distributors SET quota_used = ${used}, quota_month = ? WHERE did = ? AND ${used} <= ? RETURNING quota_used`,
-      [month, count, month, did, month, count, plan.quota],
+      `UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left - ?, messages_used = messages_used + ?
+       WHERE did = ? AND messages_left >= ? RETURNING messages_left`,
+      [count, count, did, count],
     );
     if (!rows.length)
-      throw new ForbiddenException(planBlockReason({ ...plan, used: plan.quota }, kind, count)!);
+      throw new ForbiddenException(planBlockReason({ ...plan, left: 0 }, kind, count)!);
   }
 
   async didFor(userId: string) {
@@ -54,16 +53,16 @@ export class PlanService {
   async countSentToday(did: string, count: number) {
     const day = istDayOf(new Date());
     await this.distributors.getEntityManager().getConnection().execute(
-      'UPDATE distributors SET sent_day_count = CASE WHEN sent_day = ? THEN sent_day_count ELSE 0 END + ?, sent_day = ? WHERE did = ?',
+      'UPDATE distributor_plans SET updated_at = now(), sent_day_count = CASE WHEN sent_day = ? THEN sent_day_count ELSE 0 END + ?, sent_day = ? WHERE did = ?',
       [day, count, day, did],
     );
   }
 
-  /** Give back messages that were reserved but failed to send. */
+  /** Give back messages that were taken but failed to send. */
   async refund(did: string, count = 1) {
     await this.distributors.getEntityManager().getConnection().execute(
-      'UPDATE distributors SET quota_used = GREATEST(quota_used - ?, 0) WHERE did = ? AND quota_month = ?',
-      [count, did, quotaMonthOf(new Date())],
+      'UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left + ?, messages_used = GREATEST(messages_used - ?, 0) WHERE did = ?',
+      [count, count, did],
     );
   }
 }

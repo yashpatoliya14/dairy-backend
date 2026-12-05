@@ -2,8 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
-import { PLAN_PERIODS, isFixedTier, isPlanCustomers, planSummary } from '../distributors/plan.js';
-import { applyTopup, selectionCustomers } from '../payments/plan-selection.js';
+import { PLAN_PERIODS, TRIAL_QUOTA, isFixedTier, isPlanCustomers, planSummary, type PlanFields } from '../distributors/plan.js';
+import { applyTopup, grantPlanMessages, selectionCustomers } from '../payments/plan-selection.js';
 import { describePayment, summarizeDairies, summarizeRevenue, type PaymentRow } from './admin-billing.js';
 
 /** What an admin can change on a dairy's plan. Every field is optional. */
@@ -22,23 +22,21 @@ export interface AdminPlanChange {
 }
 
 export interface AdminQuotaChange {
-  /** Extra messages for this month. */
+  /** Extra messages added to the balance. */
   addMessages?: number;
-  /** Set this month's used messages back to 0. */
+  /** Give back the messages used since the last plan purchase. */
   resetUsage?: boolean;
   note?: string;
 }
 
-const PLAN_FIELDS = (d: Distributor) => ({
+const PLAN_FIELDS = (d: PlanFields) => ({
   planTier: d.planTier ?? null,
   planCustomers: d.planCustomers ?? null,
   planPeriodMonths: d.planPeriodMonths ?? 1,
   planStartedAt: d.planStartedAt ?? null,
   trialStartedAt: d.trialStartedAt ?? null,
-  quotaMonth: d.quotaMonth ?? null,
-  quotaUsed: d.quotaUsed ?? 0,
-  topupMonth: d.topupMonth ?? null,
-  topupMessages: d.topupMessages ?? 0,
+  messagesLeft: d.messagesLeft ?? 0,
+  messagesUsed: d.messagesUsed ?? 0,
 });
 
 @Injectable()
@@ -71,7 +69,7 @@ export class AdminService {
     const month = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 7);
     const revenue = summarizeRevenue(rows);
     const thisMonth = revenue.byMonth.find((m) => m.month === month)?.amount ?? 0;
-    const plans = summarizeDairies(dairies, now);
+    const plans = summarizeDairies(dairies.map((d) => d.plan!), now);
     return {
       revenue,
       thisMonthRevenue: thisMonth,
@@ -117,20 +115,22 @@ export class AdminService {
       dairyName: d.dairyName,
       phone: d.user?.phoneNumber ?? null,
       email: d.user?.email ?? null,
-      plan: planSummary(d),
+      plan: planSummary(d.plan!),
       payments: payments.items,
       audit,
     };
   }
 
   async changePlan(adminUid: string, did: string, body: AdminPlanChange) {
-    const d = await this.dairy(did);
+    const d = (await this.dairy(did)).plan!;
     const before = PLAN_FIELDS(d);
     if (body.restartTrial) {
       d.planTier = null;
       d.planCustomers = null;
       d.planStartedAt = null;
       d.trialStartedAt = new Date();
+      d.messagesLeft = TRIAL_QUOTA;
+      d.messagesUsed = 0;
     }
     if (body.tier !== undefined) {
       if (body.tier === null) {
@@ -143,10 +143,12 @@ export class AdminService {
           throw new BadRequestException('customers must be a whole number for a Custom plan');
         const months = Number(body.periodMonths ?? d.planPeriodMonths ?? 1);
         if (!PLAN_PERIODS[months]) throw new BadRequestException('periodMonths must be 1 or 12');
+        const selection = { tier: body.tier, periodMonths: months, customers: body.customers ?? null };
         d.planTier = body.tier;
-        d.planCustomers = selectionCustomers({ tier: body.tier, periodMonths: months, customers: body.customers ?? null });
+        d.planCustomers = selectionCustomers(selection);
         d.planPeriodMonths = months;
         d.planStartedAt = body.startedAt ? new Date(body.startedAt) : new Date();
+        grantPlanMessages(d, selection);
       }
     } else if (body.periodMonths !== undefined) {
       if (!PLAN_PERIODS[body.periodMonths]) throw new BadRequestException('periodMonths must be 1 or 12');
@@ -169,14 +171,17 @@ export class AdminService {
   }
 
   async changeQuota(adminUid: string, did: string, body: AdminQuotaChange) {
-    const d = await this.dairy(did);
+    const d = (await this.dairy(did)).plan!;
     const before = PLAN_FIELDS(d);
     if (body.addMessages !== undefined) {
       const n = Number(body.addMessages);
       if (!Number.isInteger(n) || n < 1 || n > 100_000) throw new BadRequestException('addMessages must be 1 to 100000');
       applyTopup(d, n);
     }
-    if (body.resetUsage) d.quotaUsed = 0;
+    if (body.resetUsage) {
+      d.messagesLeft += d.messagesUsed;
+      d.messagesUsed = 0;
+    }
     await this.distributors.getEntityManager().flush();
     await this.audit(adminUid, did, 'quota', before, PLAN_FIELDS(d), body.note);
     return { success: true, plan: planSummary(d) };

@@ -41,4 +41,15 @@ export class Settings {
   /** Shows the "other item" inputs in the milk entry dialog. */
   @Property({ type: 'boolean', fieldName: 'other_items_enabled', default: false })
   otherItemsEnabled = false;
+
+  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  createdAt?: Date = new Date();
+
+  @Property({
+    type: 'datetime',
+    fieldName: 'updated_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+    onUpdate: () => new Date(),
+  })
+  updatedAt?: Date = new Date();
 }

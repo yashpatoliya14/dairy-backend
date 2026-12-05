@@ -5,7 +5,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { DistributorsModule } from '../distributors/distributors.module.js';
 import { WhatsAppService } from './whatsapp.service.js';
 import { WhatsAppController } from './whatsapp.controller.js';
-import { DailyMessageLog } from '../entities/daily-message-log.entity.js';
+import { MessageLog } from '../entities/message-log.entity.js';
 import { Customer } from '../entities/customer.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
@@ -17,7 +17,7 @@ import { User } from '../entities/user.entity.js';
     AuthModule,
     DistributorsModule,
     MikroOrmModule.forFeature([
-      DailyMessageLog,
+      MessageLog,
       Customer,
       MilkEntry,
       Distributor,

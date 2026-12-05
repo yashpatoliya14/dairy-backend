@@ -34,7 +34,7 @@ export class SettingsService {
   async get(userId: string) {
     const distributor = await this.distributorFor(userId);
     const settings = await this.settingsFor(distributor);
-    return { ...this.serialize(settings), plan: planSummary(distributor) };
+    return { ...this.serialize(settings), plan: planSummary(distributor.plan!) };
   }
 
   async update(
@@ -96,7 +96,7 @@ export class SettingsService {
       if (!isQrImage(bytes)) throw new BadRequestException('QR image must be a PNG or JPEG photo');
       value = bytes.toString('base64');
     }
-    await this.conn().execute('UPDATE distributors SET payment_qr = ? WHERE did = ?', [value, d.did]);
+    await this.conn().execute('UPDATE distributors SET updated_at = now(), payment_qr = ? WHERE did = ?', [value, d.did]);
     return { image: value };
   }
 

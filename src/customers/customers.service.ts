@@ -70,7 +70,7 @@ export class CustomersService {
 
   /** A paid plan and the free trial (Starter: 100) cap active customers; lapsed plans don't. */
   private async assertCustomerRoom(distributor: Distributor, adding: number) {
-    const plan = planSummary(distributor);
+    const plan = planSummary(distributor.plan!);
     if (plan.status === 'expired' || plan.customers === null || adding <= 0) return;
     const have = await this.customers.count({ distributor, isActive: true });
     if (have + adding > plan.customers)
@@ -640,6 +640,7 @@ export class CustomersService {
        SELECT ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::date, ?::numeric, ?::numeric, ?::numeric
        ${claim ? 'WHERE EXISTS (SELECT 1 FROM claim)' : ''}
        ON CONFLICT (cid, entry_date) DO UPDATE SET
+         updated_at = now(),
          liters = ${newLiters},
          price = EXCLUDED.price,
          total = CASE WHEN ${newLiters} > 0 AND EXCLUDED.price > 0
@@ -929,7 +930,7 @@ export class CustomersService {
     const conn = em.getConnection();
 
     // 1. Direct atomic deletion of all child records to guarantee cascade without FK violations
-    await conn.execute('DELETE FROM daily_message_logs WHERE cid = ?', [customer.cid]).catch(() => {});
+    await conn.execute('DELETE FROM message_logs WHERE cid = ?', [customer.cid]).catch(() => {});
     await conn.execute('DELETE FROM payment_entries WHERE cid = ?', [customer.cid]).catch(() => {});
     await conn.execute('DELETE FROM milk_entries WHERE cid = ?', [customer.cid]).catch(() => {});
     await conn.execute('DELETE FROM customers WHERE cid = ?', [customer.cid]);

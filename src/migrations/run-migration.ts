@@ -13,9 +13,11 @@ export async function runMigration() {
   });
   await client.connect();
 
-  console.log('Running migration: creating daily_message_logs and payment_entries tables...');
+  console.log('Running migration: creating message_logs and payment_entries tables...');
   await client.query(`
-    CREATE TABLE IF NOT EXISTS public.daily_message_logs (
+    -- Was daily_message_logs; renamed in place (data kept) before the CREATE below can make an empty one.
+    ALTER TABLE IF EXISTS public.daily_message_logs RENAME TO message_logs;
+    CREATE TABLE IF NOT EXISTS public.message_logs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       cid uuid NOT NULL REFERENCES public.customers(cid) ON DELETE CASCADE,
       did uuid NOT NULL REFERENCES public.distributors(did) ON DELETE CASCADE,
@@ -32,8 +34,12 @@ export async function runMigration() {
       CONSTRAINT uq_daily_message_distributor_customer_date UNIQUE (did, cid, entry_date)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_daily_message_dist_date ON public.daily_message_logs (did, entry_date);
-    CREATE INDEX IF NOT EXISTS idx_daily_message_cust_date ON public.daily_message_logs (cid, entry_date);
+    CREATE INDEX IF NOT EXISTS idx_daily_message_dist_date ON public.message_logs (did, entry_date);
+    CREATE INDEX IF NOT EXISTS idx_daily_message_cust_date ON public.message_logs (cid, entry_date);
+    -- Message type (daily, weekly, biweekly, monthly); existing rows were all daily messages.
+    ALTER TABLE public.message_logs ADD COLUMN IF NOT EXISTS type varchar(16) NOT NULL DEFAULT 'daily';
+    ALTER TABLE public.message_logs DROP CONSTRAINT IF EXISTS uq_daily_message_distributor_customer_date;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_message_logs_distributor_customer_type_date ON public.message_logs (did, cid, type, entry_date);
 
     CREATE TABLE IF NOT EXISTS public.payment_entries (
       pid uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -62,6 +68,17 @@ export async function runMigration() {
     ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
     ALTER TABLE public.users ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
 
+    -- Every table has created_at and updated_at; rows that existed before get the migration time.
+    ALTER TABLE public.users ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.milk_entries ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.milk_entries ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
     -- Other items (ghee, paneer...) bought alongside milk, billed separately per month
     ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS other_items_enabled boolean NOT NULL DEFAULT false;
     CREATE TABLE IF NOT EXISTS public.other_item_entries (
@@ -85,7 +102,7 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_qr boolean NOT NULL DEFAULT false;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_month varchar(7);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS quota_used integer NOT NULL DEFAULT 0;
-    -- Weekly/monthly/other bill messages sent today (daily messages are counted from daily_message_logs)
+    -- Weekly/monthly/other bill messages sent today (daily messages are counted from message_logs)
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day varchar(10);
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS sent_day_count integer NOT NULL DEFAULT 0;
     -- Extra WhatsApp messages bought (top-up) for one quota month
@@ -115,6 +132,55 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_tier varchar(16);
     -- Existing admin-set plans are custom plans.
     UPDATE public.distributors SET plan_tier = 'custom' WHERE plan_tier IS NULL AND plan_customers IS NOT NULL;
+
+    -- Plan, trial and message balance, one row per distributor (moved off distributors; the old
+    -- columns there are no longer read and stay only so a rollback still works).
+    CREATE TABLE IF NOT EXISTS public.distributor_plans (
+      pid uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      did uuid NOT NULL UNIQUE REFERENCES public.distributors(did) ON DELETE CASCADE,
+      tier varchar(16),
+      customers integer,
+      period_months integer NOT NULL DEFAULT 1,
+      started_at timestamptz,
+      trial_started_at timestamptz,
+      messages_left integer NOT NULL DEFAULT 0,
+      messages_used integer NOT NULL DEFAULT 0,
+      sent_day varchar(10),
+      sent_day_count integer NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    -- Copy each distributor once. Balance = what was left of this month's quota and top-up, plus the
+    -- months still to come on an active plan (a yearly plan now gives all its messages up front).
+    INSERT INTO public.distributor_plans
+      (did, tier, customers, period_months, started_at, trial_started_at, messages_left, messages_used, sent_day, sent_day_count)
+    SELECT d.did, d.plan_tier, d.plan_customers, d.plan_period_months, d.plan_started_at,
+      COALESCE(d.trial_started_at, GREATEST(d.created_at, '2026-11-29T00:00:00+05:30'::timestamptz)),
+      CASE WHEN NOT q.active THEN 0 ELSE GREATEST(0,
+        q.monthly
+        + CASE WHEN d.topup_month = q.month THEN d.topup_messages ELSE 0 END
+        - CASE WHEN d.quota_month = q.month THEN d.quota_used ELSE 0 END
+        + CASE WHEN q.paid AND d.plan_started_at IS NOT NULL
+               THEN q.monthly * GREATEST(0, d.plan_period_months - 1
+                      - (EXTRACT(YEAR FROM age(now(), d.plan_started_at)) * 12 + EXTRACT(MONTH FROM age(now(), d.plan_started_at)))::int)
+               ELSE 0 END) END,
+      CASE WHEN d.quota_month = q.month THEN d.quota_used ELSE 0 END,
+      d.sent_day, d.sent_day_count
+    FROM public.distributors d
+    CROSS JOIN LATERAL (SELECT
+      to_char(now() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
+      CASE WHEN d.plan_tier = 'starter' THEN 100
+           WHEN d.plan_tier = 'standard' THEN 200
+           WHEN d.plan_customers IS NOT NULL THEN d.plan_customers
+           ELSE 100 END AS monthly) q0
+    CROSS JOIN LATERAL (SELECT q0.month, q0.monthly,
+      -- Same rules as planSummary: a dated plan lapses at start + period; an undated one never does.
+      (d.plan_tier IS NOT NULL OR d.plan_customers IS NOT NULL)
+        AND (d.plan_started_at IS NULL OR d.plan_started_at + make_interval(months => d.plan_period_months) > now()) AS paid) q1
+    CROSS JOIN LATERAL (SELECT q1.month, q1.monthly, q1.paid,
+      q1.paid OR ((d.plan_tier IS NULL AND d.plan_customers IS NULL)
+        AND COALESCE(d.trial_started_at, GREATEST(d.created_at, '2026-11-29T00:00:00+05:30'::timestamptz)) + interval '30 days' > now()) AS active) q
+    ON CONFLICT (did) DO NOTHING;
 
     -- Razorpay orders for plan purchases; 'selection' is applied to the distributor once paid.
     CREATE TABLE IF NOT EXISTS public.plan_payments (

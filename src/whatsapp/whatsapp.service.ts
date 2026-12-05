@@ -197,7 +197,7 @@ import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { RequestContext } from '@mikro-orm/core';
 import { randomUUID } from 'node:crypto';
-import { DailyMessageLog } from '../entities/daily-message-log.entity.js';
+import { MessageLog, MessageType } from '../entities/message-log.entity.js';
 import { Customer } from '../entities/customer.entity.js';
 import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
@@ -238,8 +238,8 @@ export class WhatsAppService {
 
   constructor(
     private readonly config: ConfigService,
-    @InjectRepository(DailyMessageLog)
-    private readonly messageLogs: EntityRepository<DailyMessageLog>,
+    @InjectRepository(MessageLog)
+    private readonly messageLogs: EntityRepository<MessageLog>,
     @InjectRepository(Customer)
     private readonly customers: EntityRepository<Customer>,
     @InjectRepository(MilkEntry)
@@ -960,7 +960,7 @@ export class WhatsAppService {
           error_message?: string | null;
         }>
       >(
-        'SELECT id, cid, status, attempt_count, last_attempted_at, message_content, provider_message_id, error_message FROM daily_message_logs WHERE did = ? AND entry_date = ?',
+        "SELECT id, cid, status, attempt_count, last_attempted_at, message_content, provider_message_id, error_message FROM message_logs WHERE did = ? AND entry_date = ? AND type = 'daily'",
         [distributor.did, effectiveDateStr],
       ),
       ]);
@@ -981,7 +981,7 @@ export class WhatsAppService {
           price: e.price,
           total: e.total,
         }));
-      const ormLogs = await this.messageLogs.find({ distributor });
+      const ormLogs = await this.messageLogs.find({ distributor, type: MessageType.DAILY });
       logs = ormLogs
         .filter(
           (l) =>
@@ -1110,7 +1110,7 @@ export class WhatsAppService {
         failedCount,
         notSentCount,
         // Weekly/monthly/other bills sent that day (only tracked for the current day).
-        billSentCount: distributor.sentDay === effectiveDateStr ? (distributor.sentDayCount ?? 0) : 0,
+        billSentCount: distributor.plan?.sentDay === effectiveDateStr ? (distributor.plan.sentDayCount ?? 0) : 0,
       },
       customers: customerItems,
     };
@@ -1131,17 +1131,17 @@ export class WhatsAppService {
     const entryDate = new Date(`${cleanDateStr}T00:00:00.000Z`);
     const em = this.messageLogs.getEntityManager();
     const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
-    let log: DailyMessageLog | null = null;
+    let log: MessageLog | null = null;
     if (conn) {
       const rawLogs = await conn.execute<Array<{ id: string }>>(
-        'SELECT id FROM daily_message_logs WHERE cid = ? AND entry_date = ? LIMIT 1',
+        "SELECT id FROM message_logs WHERE cid = ? AND entry_date = ? AND type = 'daily' LIMIT 1",
         [customer.cid, cleanDateStr],
       );
       if (rawLogs.length > 0) {
         log = await this.messageLogs.findOne({ id: rawLogs[0].id });
       }
     } else {
-      log = await this.messageLogs.findOne({ distributor, customer, entryDate });
+      log = await this.messageLogs.findOne({ distributor, customer, entryDate, type: MessageType.DAILY });
     }
 
     if (!log) {
@@ -1151,6 +1151,7 @@ export class WhatsAppService {
         distributor,
         user,
         entryDate,
+        type: MessageType.DAILY,
         status: dto.status,
         attemptCount: 1,
         lastAttemptedAt: new Date(),
@@ -1495,7 +1496,7 @@ export class WhatsAppService {
     }
 
     // Fail fast before queuing; each send still reserves its own quota.
-    const blocked = this.plans && planBlockReason(planSummary(distributor), 'daily', eligibleCustomers.length);
+    const blocked = this.plans && planBlockReason(planSummary(distributor.plan!), 'daily', eligibleCustomers.length);
     if (blocked) throw new ForbiddenException(blocked);
 
     const jobId = `job_${Date.now()}_${randomUUID().slice(0, 8)}`;
@@ -1570,7 +1571,7 @@ export class WhatsAppService {
       const conn = typeof em.getConnection === 'function' ? em.getConnection() : null;
       if (distributor && user && conn) {
         const existingLogs = await conn.execute<Array<{ id: string; cid: string; status: string }>>(
-          'SELECT id, cid, status FROM daily_message_logs WHERE did = ? AND entry_date = ?',
+          "SELECT id, cid, status FROM message_logs WHERE did = ? AND entry_date = ? AND type = 'daily'",
           [distributor.did, cleanDateStr],
         );
         const logMap = new Map(existingLogs.map((l) => [l.cid, l]));
@@ -1584,6 +1585,7 @@ export class WhatsAppService {
               distributor,
               user,
               entryDate,
+              type: MessageType.DAILY,
               status: 'pending',
               attemptCount: 1,
               lastAttemptedAt: new Date(),

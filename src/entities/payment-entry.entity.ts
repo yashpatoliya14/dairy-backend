@@ -45,9 +45,14 @@ export class PaymentEntry {
   @Property({ type: 'date', fieldName: 'received_date' })
   receivedDate!: Date;
 
-  @Property({ type: 'datetime', onCreate: () => new Date(), fieldName: 'created_at' })
-  createdAt: Date = new Date();
+  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  createdAt?: Date = new Date();
 
-  @Property({ type: 'datetime', onUpdate: () => new Date(), fieldName: 'updated_at' })
-  updatedAt: Date = new Date();
+  @Property({
+    type: 'datetime',
+    fieldName: 'updated_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+    onUpdate: () => new Date(),
+  })
+  updatedAt?: Date = new Date();
 }

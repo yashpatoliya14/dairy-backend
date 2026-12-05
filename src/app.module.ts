@@ -6,10 +6,11 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { Customer } from './entities/customer.entity.js';
 import { Distributor } from './entities/distributor.entity.js';
+import { DistributorPlan } from './entities/distributor-plan.entity.js';
 import { Settings } from './entities/settings.entity.js';
 import { User } from './entities/user.entity.js';
 import { MilkEntry } from './entities/milk-entry.entity.js';
-import { DailyMessageLog } from './entities/daily-message-log.entity.js';
+import { MessageLog } from './entities/message-log.entity.js';
 import { PaymentEntry } from './entities/payment-entry.entity.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { AdminModule } from './admin/admin.module.js';
@@ -31,7 +32,7 @@ import { PaymentsModule } from './payments/payments.module.js';
       useFactory: (configService: ConfigService) => ({
         clientUrl: configService.getOrThrow<string>('DATABASE_URL'),
         schema: 'public',
-        entities: [User, Distributor, Customer, Settings, MilkEntry, DailyMessageLog, PaymentEntry],
+        entities: [User, Distributor, Customer, Settings, MilkEntry, MessageLog, PaymentEntry, DistributorPlan],
         driverOptions: {
           ssl: { rejectUnauthorized: false },
         },

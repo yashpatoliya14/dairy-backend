@@ -38,4 +38,15 @@ export class MilkEntry {
 
   @Property({ type: 'decimal', precision: 12, scale: 2 })
   total!: number;
+
+  @Property({ type: 'datetime', fieldName: 'created_at', defaultRaw: 'CURRENT_TIMESTAMP' })
+  createdAt?: Date = new Date();
+
+  @Property({
+    type: 'datetime',
+    fieldName: 'updated_at',
+    defaultRaw: 'CURRENT_TIMESTAMP',
+    onUpdate: () => new Date(),
+  })
+  updatedAt?: Date = new Date();
 }

@@ -368,12 +368,14 @@ describe('Mandatory Testing Scenarios: Admin & Distributor Separation', () => {
         dairyName: 'Haresh Dairy',
         isActive: true,
         user: { uid: 'u-1', name: 'Haresh', email: 'haresh@dairy.com', phoneNumber: '9100000000', isActive: true },
+        plan: {},
       },
       {
         did: 'did-2',
         dairyName: 'Yash Dairy',
         isActive: true,
         user: { uid: 'u-2', name: 'Yash', email: 'yash@dairy.com', phoneNumber: '9200000000', isActive: true },
+        plan: {},
       },
     ];
 
