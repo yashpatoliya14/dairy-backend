@@ -126,9 +126,9 @@ export async function runMigration() {
     );
     CREATE INDEX IF NOT EXISTS idx_admin_audit_did ON public.admin_audit (did, created_at DESC);
     -- Undo plan starts pushed years ahead by the old carry-over bug (cheaper plans multiplied unused days).
+    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
     UPDATE public.distributors SET plan_started_at = now() WHERE plan_started_at > now() + interval '24 months';
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_period_months integer NOT NULL DEFAULT 1;
-    ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_started_at timestamptz;
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS plan_tier varchar(16);
     -- Existing admin-set plans are custom plans.
     UPDATE public.distributors SET plan_tier = 'custom' WHERE plan_tier IS NULL AND plan_customers IS NOT NULL;
@@ -194,6 +194,7 @@ export async function runMigration() {
       paid_at timestamptz
     );
     CREATE INDEX IF NOT EXISTS idx_plan_payments_did ON public.plan_payments (did, created_at DESC);
+    ALTER TABLE public.plan_payments ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
     -- Milk entry request IDs already applied, so app retries never add milk twice
     CREATE TABLE IF NOT EXISTS public.entry_requests (

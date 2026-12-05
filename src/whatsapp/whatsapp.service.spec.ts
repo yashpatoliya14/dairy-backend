@@ -104,6 +104,24 @@ describe('WhatsAppService.sendBillMessage', () => {
     expect(template.components[0].parameters[0].text).toBe('Haresh');
   });
 
+  it('logs weekly / bi-weekly / monthly bills by type, skips daily, and never throws', async () => {
+    const execute = vi.fn(async () => []);
+    mockRepo.getEntityManager = () => ({ getConnection: () => ({ execute }) });
+    const result = { status: 'SubmittedToProvider', messageId: 'wamid.1', recipient: 'x', formattedMessage: 'bill' } as const;
+
+    await service.logBill('u1', { to: '+91 98765-43210', customerName: 'A', ratePerLiter: 60, type: 'weekly' }, result);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const [sql, params] = execute.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toMatch(/ON CONFLICT \(did, cid, type, entry_date\)/);
+    expect(params).toEqual(['weekly', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'bill', 'wamid.1', 'u1', '9876543210']);
+
+    await service.logBill('u1', { to: '919876543210', customerName: 'A', ratePerLiter: 60, type: 'daily' }, result);
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    execute.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.logBill('u1', { to: '919876543210', customerName: 'A', ratePerLiter: 60, type: 'monthly' }, result)).resolves.toBeUndefined();
+  });
+
   it('sends daily bills using the 9-parameter daily_milk_delivery_update template', async () => {
     const result = await service.sendBillMessage({
       to: '919876543210',

@@ -179,7 +179,7 @@ export class PaymentsService {
   private async markPaid(orderId: string, paymentId: string, did?: string): Promise<Distributor | null> {
     return this.distributors.getEntityManager().transactional(async (em) => {
       const rows: { did: string; selection: PlanSelection & { topup?: number } }[] = await em.execute(
-        `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now()
+        `UPDATE plan_payments SET status = 'paid', payment_id = ?, paid_at = now(), updated_at = now()
          WHERE order_id = ? AND status = 'created'${did ? ' AND did = ?' : ''} RETURNING did, selection`,
         did ? [paymentId, orderId, did] : [paymentId, orderId],
       );

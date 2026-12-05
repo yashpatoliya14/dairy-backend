@@ -38,7 +38,7 @@ export function parseSelection(b: any): PlanSelection | string {
   return { tier, periodMonths, customers: n };
 }
 
-/** Extra messages for this month: a whole number of messages, at least TOPUP_MIN. */
+/** Extra messages (they never expire): a whole number of messages, at least TOPUP_MIN. */
 export function parseTopup(b: any): number | string {
   const n = b?.messages;
   if (!Number.isInteger(n) || n < TOPUP_MIN || n > TOPUP_MAX)
@@ -70,18 +70,32 @@ export function downgradeReason(d: PlanFields, s: PlanSelection, now = new Date(
   return null;
 }
 
+/** Share (0..1) of the active paid plan's period still left; 0 when there is no such plan. */
+function periodShareLeft(d: PlanFields, now: Date): number {
+  const cur = planSummary(d, now);
+  if (cur.status !== 'active' || !cur.renewsAt || !d.planStartedAt) return 0;
+  const start = new Date(d.planStartedAt).getTime();
+  const end = new Date(cur.renewsAt).getTime();
+  const left = end - now.getTime();
+  if (left <= 0 || end <= start) return 0;
+  return Math.min(1, left / (end - start));
+}
+
 /**
  * Unused value (whole ₹, rounded down) of the active paid plan: its period price times the
  * share of the period still left. Deducted from the price of an upgrade.
  */
 export function upgradeCredit(d: PlanFields, now = new Date()): number {
   const cur = planSummary(d, now);
-  if (cur.status !== 'active' || !cur.renewsAt || !d.planStartedAt || cur.periodPrice <= 0) return 0;
-  const start = new Date(d.planStartedAt).getTime();
-  const end = new Date(cur.renewsAt).getTime();
-  const left = end - now.getTime();
-  if (left <= 0 || end <= start) return 0;
-  return Math.floor(cur.periodPrice * Math.min(1, left / (end - start)));
+  if (cur.periodPrice <= 0) return 0;
+  return Math.floor(cur.periodPrice * periodShareLeft(d, now));
+}
+
+/** The active plan's messages for the unused share of its period: refunded by the upgrade credit. */
+export function unusedPlanMessages(d: PlanFields, now = new Date()): number {
+  const share = periodShareLeft(d, now);
+  if (!share || !d.planCustomers) return 0;
+  return Math.floor(d.planCustomers * (d.planPeriodMonths || 1) * share);
 }
 
 /** What `s` costs this distributor now: the price, the credit for the current plan, and what to pay. */
@@ -130,6 +144,8 @@ export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
  */
 export function applySelection(d: PlanFields, s: PlanSelection, now = new Date()) {
   const start = now;
+  // The upgrade credit already paid back the old plan's unused share, so its messages go too.
+  d.messagesLeft = Math.max(0, (d.messagesLeft ?? 0) - unusedPlanMessages(d, now));
   d.planTier = s.tier;
   d.planCustomers = selectionCustomers(s);
   d.planPeriodMonths = s.periodMonths;

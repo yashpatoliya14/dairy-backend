@@ -47,6 +47,8 @@ describe.skipIf(!DB)('IDOR: one dairy cannot reach another dairy’s data', () =
         [d.uid, `idor-${tag}-${d.uid}@test`, `IDOR ${tag}`, tag === 'a' ? '9000000101' : '9000000102'],
       );
       await sql(`INSERT INTO distributors (did, uid, dairy_name) VALUES (?, ?, ?)`, [d.did, d.uid, `IDOR Dairy ${tag}`]);
+      // Signup makes this row with every distributor (a fresh trial).
+      await sql(`INSERT INTO distributor_plans (did, trial_started_at, messages_left) VALUES (?, now(), 100)`, [d.did]);
       d.token = jwt.sign({ sub: d.uid, email: 'x', role: 'user' });
     }
     await sql(`INSERT INTO users (uid, email, password_hash, role, name) VALUES (?, ?, 'x', 'admin', 'IDOR admin')`, [

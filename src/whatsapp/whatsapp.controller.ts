@@ -146,11 +146,13 @@ export class WhatsAppController {
   @RateLimit(...Limits.whatsapp)
   sendBill(@Req() request: AuthenticatedRequest, @Body() dto: SendBillMessageRequest) {
     const kind = dto.type === 'monthly' ? 'bill' : (dto.type ?? 'daily');
-    return this.metered(request, kind, 1, () =>
-      dto.language
-        ? this.whatsappService.sendLocalizedBill(request.user.sub, dto)
-        : this.whatsappService.sendBillMessage(dto),
-    );
+    return this.metered(request, kind, 1, async () => {
+      const result = dto.language
+        ? await this.whatsappService.sendLocalizedBill(request.user.sub, dto)
+        : await this.whatsappService.sendBillMessage(dto);
+      await this.whatsappService.logBill(request.user.sub, dto, result);
+      return result;
+    });
   }
 
   @UseGuards(JwtAuthGuard)

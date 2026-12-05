@@ -5,6 +5,7 @@
   PrimaryKey,
   Property,
 } from '@mikro-orm/decorators/legacy';
+import type { Rel } from '@mikro-orm/core';
 import { DistributorPlan } from './distributor-plan.entity.js';
 import { User } from './user.entity.js';
 
@@ -32,7 +33,7 @@ export class Distributor {
 
   /** Plan, trial and message balance; loaded with the distributor. */
   @OneToOne(() => DistributorPlan, (p) => p.distributor, { eager: true, nullable: true })
-  plan?: DistributorPlan;
+  plan?: Rel<DistributorPlan>; // Rel<>: the two entities import each other (decorator metadata would hit an uninitialized class)
 
   @Property({
     type: 'datetime',

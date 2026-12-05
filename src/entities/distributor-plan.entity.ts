@@ -4,6 +4,7 @@ import {
   PrimaryKey,
   Property,
 } from '@mikro-orm/decorators/legacy';
+import type { Rel } from '@mikro-orm/core';
 import { Distributor } from './distributor.entity.js';
 import type { PlanTier } from '../distributors/plan.js';
 
@@ -17,7 +18,7 @@ export class DistributorPlan {
   pid!: string;
 
   @OneToOne(() => Distributor, { fieldName: 'did', owner: true, unique: true, deleteRule: 'cascade' })
-  distributor!: Distributor;
+  distributor!: Rel<Distributor>; // Rel<>: see Distributor.plan
 
   /** null = free trial / no plan. */
   @Property({ type: 'string', fieldName: 'tier', nullable: true })

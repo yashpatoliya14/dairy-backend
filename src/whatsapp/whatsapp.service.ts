@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { calculateEntryTotal, roundToCurrency } from '../customers/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
-import { planBlockReason, planSummary } from '../distributors/plan.js';
+import { istDayOf, planBlockReason, planSummary } from '../distributors/plan.js';
 import { BillDay, BillLang, localizedBillTemplate } from './bill-templates.js';
 
 export interface DailyMilkDeliveryParamsInput {
@@ -1190,6 +1190,32 @@ export class WhatsAppService {
     };
   }
 
+  /**
+   * Records a sent weekly / bi-weekly / monthly bill in message_logs (daily ones are logged by the
+   * daily-entry flow). A resend the same day updates the row. Never throws: the bill is already out.
+   */
+  async logBill(userId: string, dto: SendBillMessageDto, result: SendBillResult) {
+    const type = dto.type;
+    if (type !== 'weekly' && type !== 'biweekly' && type !== 'monthly') return;
+    // shortcut: the bill request carries only a phone, so two customers sharing a number log against one of them; send the customer id from the app if that matters
+    const phone = String(dto.to).replace(/\D/g, '').slice(-10);
+    try {
+      await this.messageLogs.getEntityManager().getConnection().execute(
+        `INSERT INTO message_logs (cid, did, uid, type, entry_date, status, message_content, attempt_count, last_attempted_at, provider_message_id)
+         SELECT c.cid, d.did, d.uid, ?, ?, 'sent', ?, 1, now(), ?
+         FROM distributors d JOIN customers c ON c.did = d.did
+         WHERE d.uid = ? AND right(regexp_replace(c.phone_number, '[^0-9]', '', 'g'), 10) = ?
+         ORDER BY c.is_active DESC LIMIT 1
+         ON CONFLICT (did, cid, type, entry_date) DO UPDATE SET status = 'sent', updated_at = now(),
+           message_content = EXCLUDED.message_content, provider_message_id = EXCLUDED.provider_message_id,
+           attempt_count = message_logs.attempt_count + 1, last_attempted_at = now(), error_message = NULL`,
+        [type, istDayOf(new Date()), result.formattedMessage, result.messageId, userId, phone],
+      );
+    } catch (err) {
+      this.logger.warn(`Could not log the ${type} bill: ${this.errorMessage(err)}`);
+    }
+  }
+
   async getCustomerMessageHistory(userId: string, customerId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1212,6 +1238,7 @@ export class WhatsAppService {
         log.entryDate instanceof Date
           ? log.entryDate.toISOString().slice(0, 10)
           : String(log.entryDate).slice(0, 10),
+      type: log.type,
       status: log.status,
       attemptCount: log.attemptCount,
       lastAttemptedAt: log.lastAttemptedAt,

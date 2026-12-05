@@ -59,3 +59,4 @@ Every entity in `src/entities` has `createdAt` and `updatedAt`, mapped to `creat
 
 - New table or entity: add both columns to `src/migrations/run-migration.ts` as `timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP` (`ADD COLUMN IF NOT EXISTS` for an existing table).
 - Raw SQL `UPDATE` (or `INSERT ... ON CONFLICT DO UPDATE`) must also set `updated_at = now()`: the ORM's `onUpdate` does not run for raw SQL.
+- Raw-SQL tables with no entity follow the same rule if their rows are ever updated (`plan_payments`). Insert-only tables (`admin_audit`, `entry_requests`, `other_item_entries`) keep only `created_at`.

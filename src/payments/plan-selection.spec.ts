@@ -78,6 +78,17 @@ describe('plan selection', () => {
     applySelection(d, sel({ tier: 'standard' }), new Date('2027-04-01T10:00:00Z'));
     expect(d).toMatchObject({ messagesLeft: 230, messagesUsed: 0 });
   });
+
+  it('an upgrade mid-period drops the old plan messages its credit refunded, keeping top-ups', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'standard' }), now); // 200 messages, 31-day period
+    applyTopup(d, 100);
+    d.messagesLeft! -= 50;
+    d.messagesUsed = 50; // 250 left
+    const half = new Date(now.getTime() + 15.5 * 86_400_000);
+    applySelection(d, sel({ tier: 'custom', customers: 300 }), half);
+    expect(d).toMatchObject({ messagesLeft: 450, messagesUsed: 0 }); // 250 - 100 unused + 300
+  });
 });
 
 describe('plan period', () => {
