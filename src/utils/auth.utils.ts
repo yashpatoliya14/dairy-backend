@@ -37,8 +37,7 @@ export function isValidEmail(email: string): boolean {
   return true;
 }
 
-/** True for a 10 to 15 digit phone number.
- */
+/** True for a 10 to 15 digit phone number. */
 export function isPhoneNumber(input: string): boolean {
   if (!input || typeof input !== 'string') return false;
   const clean = input.trim();
@@ -68,8 +67,7 @@ export function isPhoneNumber(input: string): boolean {
   return true;
 }
 
-/** Phone number in the format it is stored in.
- */
+/** Phone number in the format it is stored in. */
 export function normalizePhone(input: string): string {
   const digits = input.replace(/\D/g, '');
   // Normalize standard 10-digit Indian numbers to E.164 (+91)
@@ -82,8 +80,7 @@ export function normalizePhone(input: string): string {
   return `+${digits}`;
 }
 
-/** Formats the same number may be stored in, for lookups.
- */
+/** Formats the same number may be stored in, for lookups. */
 export function getPhoneSearchVariants(input: string): string[] {
   const digits = input.replace(/\D/g, '');
   const variants = new Set<string>();

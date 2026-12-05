@@ -50,8 +50,7 @@ export interface AdminQuotaChange {
   note?: string;
 }
 
-/** Snapshot of the plan fields, stored in the audit log before and after a change.
- */
+/** Snapshot of the plan fields, stored in the audit log before and after a change. */
 const PLAN_FIELDS = (d: PlanFields) => ({
   planTier: d.planTier ?? null,
   planCustomers: d.planCustomers ?? null,
@@ -62,8 +61,7 @@ const PLAN_FIELDS = (d: PlanFields) => ({
   messagesUsed: d.messagesUsed ?? 0,
 });
 
-/** Admin billing reports and plan changes; every change is written to admin_audit.
- */
+/** Admin billing reports and plan changes; every change is written to admin_audit. */
 @Injectable()
 export class AdminService {
   constructor(
@@ -71,14 +69,12 @@ export class AdminService {
     private readonly distributors: EntityRepository<Distributor>,
   ) {}
 
-  /** Raw SQL connection for the reports.
-   */
+  /** Raw SQL connection for the reports. */
   private conn() {
     return this.distributors.getEntityManager().getConnection();
   }
 
-  /** Loads a distributor with its user, or throws 404.
-   */
+  /** Loads a distributor with its user, or throws 404. */
   private async dairy(did: string) {
     const d = await this.distributors.findOne({ did }, { populate: ['user'] });
     if (!d) throw new NotFoundException(`Dairy ${did} not found`);
@@ -181,8 +177,7 @@ export class AdminService {
     };
   }
 
-  /** Sets a dairy's tier, period or trial, and records it in the audit log.
-   */
+  /** Sets a dairy's tier, period or trial, and records it in the audit log. */
   async changePlan(adminUid: string, did: string, body: AdminPlanChange) {
     const d = (await this.dairy(did)).plan!;
     const before = PLAN_FIELDS(d);
@@ -252,8 +247,7 @@ export class AdminService {
     return { success: true, plan: planSummary(d) };
   }
 
-  /** Adds messages or resets usage for a dairy, and records it in the audit log.
-   */
+  /** Adds messages or resets usage for a dairy, and records it in the audit log. */
   async changeQuota(adminUid: string, did: string, body: AdminQuotaChange) {
     const d = (await this.dairy(did)).plan!;
     const before = PLAN_FIELDS(d);
@@ -272,8 +266,7 @@ export class AdminService {
     return { success: true, plan: planSummary(d) };
   }
 
-  /** Writes one admin action (before / after snapshot) to admin_audit.
-   */
+  /** Writes one admin action (before / after snapshot) to admin_audit. */
   private async audit(
     adminUid: string,
     did: string,

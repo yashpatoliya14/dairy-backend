@@ -33,8 +33,7 @@ export function isQrImage(bytes: Buffer) {
 const DEFAULT_LITERS = 1;
 const DEFAULT_PRICE = 0;
 
-/** Reads and saves a dairy's settings and payment QR.
- */
+/** Reads and saves a dairy's settings and payment QR. */
 @Injectable()
 export class SettingsService {
   constructor(
@@ -46,8 +45,7 @@ export class SettingsService {
     private readonly users: EntityRepository<User>,
   ) {}
 
-  /** Settings as sent to the app.
-   */
+  /** Settings as sent to the app. */
   async get(userId: string) {
     const distributor = await this.distributorFor(userId);
     const settings = await this.settingsFor(distributor);
@@ -57,8 +55,7 @@ export class SettingsService {
     };
   }
 
-  /** Saves changed settings.
-   */
+  /** Saves changed settings. */
   async update(
     userId: string,
     values: {
@@ -79,15 +76,13 @@ export class SettingsService {
     return this.serialize(settings);
   }
 
-  /** Settings entity of a user's dairy.
-   */
+  /** Settings entity of a user's dairy. */
   async valuesFor(userId: string) {
     const distributor = await this.distributorFor(userId);
     return this.settingsFor(distributor);
   }
 
-  /** Settings of a dairy, created with defaults on first use.
-   */
+  /** Settings of a dairy, created with defaults on first use. */
   private async settingsFor(distributor: Distributor) {
     const existing = await this.settings.findOne({ distributor });
     if (existing) return existing;
@@ -135,14 +130,12 @@ export class SettingsService {
     return { image: value };
   }
 
-  /** Raw SQL connection.
-   */
+  /** Raw SQL connection. */
   private conn() {
     return this.distributors.getEntityManager().getConnection();
   }
 
-  /** The user's distributor, or throws 404.
-   */
+  /** The user's distributor, or throws 404. */
   private async distributorFor(userId: string) {
     const user = await this.users.findOne({ uid: userId });
     const distributor = user ? await this.distributors.findOne({ user }) : null;
@@ -151,8 +144,7 @@ export class SettingsService {
     return distributor;
   }
 
-  /** Settings as sent to the app.
-   */
+  /** Settings as sent to the app. */
   private serialize(settings: Settings) {
     return {
       defaultLiters: settings.defaultLiters,

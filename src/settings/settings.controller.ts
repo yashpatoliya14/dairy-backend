@@ -14,8 +14,7 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { SettingsService } from './settings.service.js';
 
-/** Body of PATCH /settings.
- */
+/** Body of PATCH /settings. */
 class UpdateSettingsDto {
   @IsOptional()
   @IsNumber()
@@ -34,15 +33,13 @@ class UpdateSettingsDto {
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
-/** The dairy's app settings and payment QR.
- */
+/** The dairy's app settings and payment QR. */
 @Controller('settings')
 @UseGuards(JwtAuthGuard)
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
-  /** GET /settings: the dairy's settings.
-   */
+  /** GET /settings: the dairy's settings. */
   @Get()
   get(@Req() request: AuthenticatedRequest) {
     return this.settingsService.get(request.user.sub);
@@ -54,8 +51,7 @@ export class SettingsController {
     return this.settingsService.getPaymentQr(request.user.sub);
   }
 
-  /** PUT /settings/payment-qr: saves the payment QR image.
-   */
+  /** PUT /settings/payment-qr: saves the payment QR image. */
   @Put('payment-qr')
   setPaymentQr(
     @Req() request: AuthenticatedRequest,
@@ -64,15 +60,13 @@ export class SettingsController {
     return this.settingsService.setPaymentQr(request.user.sub, body?.image);
   }
 
-  /** DELETE /settings/payment-qr: removes the payment QR.
-   */
+  /** DELETE /settings/payment-qr: removes the payment QR. */
   @Delete('payment-qr')
   removePaymentQr(@Req() request: AuthenticatedRequest) {
     return this.settingsService.setPaymentQr(request.user.sub, null);
   }
 
-  /** PATCH /settings: updates settings.
-   */
+  /** PATCH /settings: updates settings. */
   @Patch()
   update(@Req() request: AuthenticatedRequest, @Body() dto: UpdateSettingsDto) {
     return this.settingsService.update(request.user.sub, dto);

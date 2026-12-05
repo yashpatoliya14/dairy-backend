@@ -9,8 +9,7 @@ import type { Rel } from '@mikro-orm/core';
 import { DistributorPlan } from './distributor-plan.entity.js';
 import { User } from './user.entity.js';
 
-/** A dairy (one per distributor user).
- */
+/** A dairy (one per distributor user). */
 @Entity({ tableName: 'distributors' })
 export class Distributor {
   @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })

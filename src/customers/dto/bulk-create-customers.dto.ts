@@ -12,8 +12,7 @@ import {
 } from 'class-validator';
 import { IsCustomerPhoneNumber } from './customer-phone.validator.js';
 
-/** One customer in a bulk add.
- */
+/** One customer in a bulk add. */
 export class BulkCustomerItemDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
@@ -49,8 +48,7 @@ export class BulkCustomerItemDto {
   notificationChannel?: 'sms' | 'whatsapp';
 }
 
-/** Body of POST /customers/bulk.
- */
+/** Body of POST /customers/bulk. */
 export class BulkCreateCustomersDto {
   @IsArray()
   @ValidateNested({ each: true })

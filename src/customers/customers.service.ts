@@ -51,8 +51,14 @@ export type OtherItem = {
   amount: number;
 };
 
-/** Business logic for customers, milk entries, other items, payments and bills.
+/** Business logic for customers, milk entries, other items, payments and bills. */
+/**
+ * Space OCR leaves before a Gujarati / Hindi vowel sign or mark, or after a virama (halant)
+ * before the next consonant; removing it rejoins the letter.
  */
+const INDIC_MARK_GAP =
+  /[ \t]+(?=[ऀ-ःऺ-ॏ॑-ॗॢॣઁ-ઃ઼ા-્ૢૣ])|(?<=[्્])[ \t]+(?=[क-हक़-य़ક-હ])/g;
+
 @Injectable()
 export class CustomersService {
   private readonly didByUser = new Map<string, string>();
@@ -75,8 +81,7 @@ export class CustomersService {
   private readonly logger = new Logger(CustomersService.name);
   private ocrQueue: Promise<unknown> = Promise.resolve();
 
-  /** Runs OCR jobs one at a time.
-   */
+  /** Runs OCR jobs one at a time. */
   private enqueueOcr<T>(task: () => Promise<T>): Promise<T> {
     const next = this.ocrQueue.then(task, task);
     this.ocrQueue = next.catch(() => undefined);
@@ -95,8 +100,7 @@ export class CustomersService {
       );
   }
 
-  /** Adds many customers in one request.
-   */
+  /** Adds many customers in one request. */
   async bulkCreate(userId: string, dtos: BulkCustomerItemDto[]) {
     const distributor = await this.distributorFor(userId);
     await this.assertCustomerRoom(
@@ -164,7 +168,7 @@ export class CustomersService {
           cid: randomUUID(),
           distributor,
           user,
-          name: dto.name.trim(),
+          name: dto.name.normalize('NFC').trim(),
           uniqueNumber: assignedNum,
           liters,
           price,
@@ -204,8 +208,7 @@ export class CustomersService {
     }
   }
 
-  /** True for JPEG, PNG or WebP bytes.
-   */
+  /** True for JPEG, PNG or WebP bytes. */
   private isSupportedImageBuffer(buf: Buffer): boolean {
     if (!buf || buf.length < 64) return false;
     const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
@@ -219,8 +222,7 @@ export class CustomersService {
     return isJpeg || isPng || isGif || isBmp || isWebp;
   }
 
-  /** Pulls name, phone, liters and price out of OCR text from a paper card.
-   */
+  /** Pulls name, phone, liters and price out of OCR text from a paper card. */
   parseScannedCardText(
     rawOcrText: string,
     defaults: { defaultLiters: number; defaultPrice: number },
@@ -256,9 +258,11 @@ export class CustomersService {
       return (str || '').replace(/[૦-૯०-९]/g, (ch) => map[ch] || ch);
     };
 
-    const text = convertDigits(rawOcrText || '')
+    const text = convertDigits((rawOcrText || '').normalize('NFC'))
+      // OCR splits conjuncts and vowel signs off their letter ("ર ા મ", "ક્ ષ"): rejoin them.
+      .replace(INDIC_MARK_GAP, '')
       // Tesseract reads Gujarati digit ૨ as the identical-looking letter ર next to digits or standalone
-      .replace(/(?<=\d)ર|ર(?=\d)|(?<![઀-૿])ર(?![઀-૿.])/g, '2')
+      .replace(/(?<=\d)ર|ર(?=\d)|(?<![઀-૿‌‍])ર(?![઀-૿‌‍.])/g, '2')
       // Gujarati visarga ઃ is commonly written as a colon ("નામઃ")
       .replace(/ઃ/g, ':');
     const lower = text.toLowerCase();
@@ -409,8 +413,9 @@ export class CustomersService {
 
       // Reject excessive non-letter garbage symbols
       const nonSpace = c.replace(/\s/g, '');
+      // Zero-width joiners are part of some Gujarati / Hindi conjuncts, not junk.
       const validScriptChars = c.replace(
-        /[^A-Za-z\u0A80-\u0AFF\u0900-\u097F.'-]/g,
+        /[^A-Za-z\u0A80-\u0AFF\u0900-\u097F\u200C\u200D.'-]/g,
         '',
       );
       if (
@@ -485,7 +490,8 @@ export class CustomersService {
         if (nonPersonHintRegex.test(line)) continue;
         const cand = cleanCandidate(line);
         const words = cand.split(' ').filter(Boolean);
-        const rawIndicName = words.length >= 2 && /^[઀-૿ऀ-ॿ\s.'-]+$/.test(cand);
+        const rawIndicName =
+          words.length >= 2 && /^[઀-૿ऀ-ॿ‌‍\s.'-]+$/.test(cand);
         if (
           cand &&
           words.length >= 1 &&
@@ -511,8 +517,7 @@ export class CustomersService {
     };
   }
 
-  /** OCRs card photos and returns the customers found.
-   */
+  /** OCRs card photos and returns the customers found. */
   async scanCards(userId: string, images: string[], _apiKey?: string) {
     const settings = await this.settingsService.valuesFor(userId);
     const distributor = await this.distributorFor(userId);
@@ -571,7 +576,10 @@ export class CustomersService {
         try {
           for (const item of validBuffers) {
             try {
-              const ocrResult = await worker.recognize(item.buffer);
+              // rotateAuto: phone photos are often sideways.
+              const ocrResult = await worker.recognize(item.buffer, {
+                rotateAuto: true,
+              });
               const rawOcrText = ocrResult?.data?.text || '';
               const parsed = this.parseScannedCardText(rawOcrText, {
                 defaultLiters,
@@ -632,8 +640,7 @@ export class CustomersService {
     };
   }
 
-  /** Adds a customer with the next customer number, within the plan's customer limit.
-   */
+  /** Adds a customer with the next customer number, within the plan's customer limit. */
   async create(
     userId: string,
     dto: CreateCustomerDto,
@@ -669,8 +676,7 @@ export class CustomersService {
     return this.serialize(customer);
   }
 
-  /** Edits a customer's details.
-   */
+  /** Edits a customer's details. */
   async update(userId: string, customerId: string, dto: UpdateCustomerDto) {
     const customer = await this.customerFor(userId, customerId);
     if (dto.name !== undefined) customer.name = dto.name.trim();
@@ -686,8 +692,7 @@ export class CustomersService {
     return this.serialize(customer);
   }
 
-  /** Upserts a day's milk entry; a repeated request id is ignored.
-   */
+  /** Upserts a day's milk entry; a repeated request id is ignored. */
   async createEntry(
     userId: string,
     customerId: string,
@@ -764,8 +769,7 @@ export class CustomersService {
     };
   }
 
-  /** A customer's milk entries, optionally for one month.
-   */
+  /** A customer's milk entries, optionally for one month. */
   async listEntries(userId: string, customerId: string, month?: string) {
     const customer = await this.customerFor(userId, customerId);
     if (month && /^\d{4}-\d{2}$/.test(month.trim())) {
@@ -795,8 +799,7 @@ export class CustomersService {
     return entries.map((entry) => this.serializeEntry(entry));
   }
 
-  /** Deletes one milk entry of a customer.
-   */
+  /** Deletes one milk entry of a customer. */
   async deleteEntry(userId: string, customerId: string, entryId: string) {
     const customer = await this.customerFor(userId, customerId);
     const distributor = await this.distributorFor(userId);
@@ -814,8 +817,7 @@ export class CustomersService {
     return { success: true, message: 'Milk entry deleted successfully' };
   }
 
-  /** A customer's milk entries for one calendar month.
-   */
+  /** A customer's milk entries for one calendar month. */
   async listEntriesForMonth(
     userId: string,
     customerId: string,
@@ -866,8 +868,7 @@ export class CustomersService {
     };
   }
 
-  /** Sends a customer their milk entry on WhatsApp.
-   */
+  /** Sends a customer their milk entry on WhatsApp. */
   async notifyWhatsApp(
     userId: string,
     customerId: string,
@@ -885,8 +886,7 @@ export class CustomersService {
     });
   }
 
-  /** All customers with this month's bill and running balance.
-   */
+  /** All customers with this month's bill and running balance. */
   async list(userId: string, search?: string) {
     const distributor = await this.distributorFor(userId);
     const term = search?.trim();
@@ -1040,8 +1040,7 @@ export class CustomersService {
     });
   }
 
-  /** Deletes a customer and their records.
-   */
+  /** Deletes a customer and their records. */
   async delete(userId: string, customerId: string) {
     const customer = await this.customerFor(userId, customerId);
     const em = this.customers.getEntityManager();
@@ -1069,8 +1068,7 @@ export class CustomersService {
     };
   }
 
-  /** Saves the month's total received (one row per customer per month).
-   */
+  /** Saves the month's total received (one row per customer per month). */
   async savePayment(
     userId: string,
     customerId: string,
@@ -1132,8 +1130,7 @@ export class CustomersService {
     return this.serializePayment(payment);
   }
 
-  /** A customer's payment for one month, or null.
-   */
+  /** A customer's payment for one month, or null. */
   async getPayment(
     userId: string,
     customerId: string,
@@ -1157,8 +1154,7 @@ export class CustomersService {
     }
   }
 
-  /** All payments of a customer, newest first.
-   */
+  /** All payments of a customer, newest first. */
   async listPayments(userId: string, customerId: string) {
     const customer = await this.customerFor(userId, customerId);
     try {
@@ -1172,8 +1168,7 @@ export class CustomersService {
     }
   }
 
-  /** Deletes a payment by id or by month.
-   */
+  /** Deletes a payment by id or by month. */
   async deletePayment(
     userId: string,
     customerId: string,
@@ -1201,8 +1196,7 @@ export class CustomersService {
     return { success: true, message: 'Payment entry deleted successfully' };
   }
 
-  /** The signed-in user's distributor; blocks deactivated accounts.
-   */
+  /** The signed-in user's distributor; blocks deactivated accounts. */
   private async distributorFor(userId: string) {
     const user = await this.userFor(userId);
     if (user.isActive === false) {
@@ -1281,24 +1275,20 @@ export class CustomersService {
     for (const r of rows) {
       if (!entries.has(r.cid)) entries.set(r.cid, []);
       // total is NOT NULL in the schema, so price is never needed by the ledger here
-      entries
-        .get(r.cid)!
-        .push({
-          entryDate: r.d,
-          liters: Number(r.liters),
-          price: 0,
-          total: Number(r.total),
-        });
+      entries.get(r.cid)!.push({
+        entryDate: r.d,
+        liters: Number(r.liters),
+        price: 0,
+        total: Number(r.total),
+      });
       if (r.kind === 'other_item') {
         if (!otherItems.has(r.cid)) otherItems.set(r.cid, []);
-        otherItems
-          .get(r.cid)!
-          .push({
-            id: String(r.id),
-            entryDate: r.d,
-            name: String(r.name),
-            amount: Number(r.total),
-          });
+        otherItems.get(r.cid)!.push({
+          id: String(r.id),
+          entryDate: r.d,
+          name: String(r.name),
+          amount: Number(r.total),
+        });
       }
     }
     for (const list of otherItems.values())
@@ -1321,8 +1311,7 @@ export class CustomersService {
     };
   }
 
-  /** Adds a non-milk charge (e.g. ghee) to a customer's day.
-   */
+  /** Adds a non-milk charge (e.g. ghee) to a customer's day. */
   async addOtherItem(
     userId: string,
     customerId: string,
@@ -1343,8 +1332,7 @@ export class CustomersService {
     return { id: rows[0].id, entryDate, name: dto.name, amount };
   }
 
-  /** Removes a non-milk charge.
-   */
+  /** Removes a non-milk charge. */
   async deleteOtherItem(userId: string, customerId: string, itemId: string) {
     const customer = await this.customerFor(userId, customerId);
     const rows = await this.entries
@@ -1358,8 +1346,7 @@ export class CustomersService {
     return { success: true };
   }
 
-  /** Loads the user or throws 404.
-   */
+  /** Loads the user or throws 404. */
   private async userFor(userId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) {
@@ -1368,8 +1355,7 @@ export class CustomersService {
     return user;
   }
 
-  /** Highest numeric customer number of the dairy, plus one.
-   */
+  /** Highest numeric customer number of the dairy, plus one. */
   private async nextNumericUniqueNumber(
     distributor: Distributor,
   ): Promise<number> {
@@ -1384,15 +1370,13 @@ export class CustomersService {
     return highestNumber + 1;
   }
 
-  /** Next customer number as a string.
-   */
+  /** Next customer number as a string. */
   private async nextUniqueNumber(distributor: Distributor) {
     const num = await this.nextNumericUniqueNumber(distributor);
     return String(num);
   }
 
-  /** Loads a customer that belongs to the user's dairy, or throws 404.
-   */
+  /** Loads a customer that belongs to the user's dairy, or throws 404. */
   private async customerFor(userId: string, customerId: string) {
     const customer = await this.customers.findOne({
       cid: customerId,
@@ -1402,8 +1386,7 @@ export class CustomersService {
     return customer;
   }
 
-  /** Customer as sent to the app.
-   */
+  /** Customer as sent to the app. */
   private serialize(customer: Customer) {
     return {
       id: customer.cid,
@@ -1416,8 +1399,7 @@ export class CustomersService {
     };
   }
 
-  /** Milk entry as sent to the app.
-   */
+  /** Milk entry as sent to the app. */
   private serializeEntry(entry: MilkEntry) {
     return {
       id: entry.eid,
@@ -1428,8 +1410,7 @@ export class CustomersService {
     };
   }
 
-  /** Entry date as YYYY-MM-DD.
-   */
+  /** Entry date as YYYY-MM-DD. */
   private serializeEntryDate(value: Date | string) {
     if (typeof value === 'string') {
       if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -1444,8 +1425,7 @@ export class CustomersService {
     throw new Error('Milk entry has an invalid entry date');
   }
 
-  /** Profile, settings, customers and today's message summary in one response.
-   */
+  /** Profile, settings, customers and today's message summary in one response. */
   async getBootstrapData(userId: string, dateStr?: string) {
     const [user, distributor, settings, customerList, todaySummary] =
       await Promise.all([
@@ -1472,8 +1452,7 @@ export class CustomersService {
     };
   }
 
-  /** Bills for every customer for a month, with dues carried from earlier months.
-   */
+  /** Bills for every customer for a month, with dues carried from earlier months. */
   async getMonthlyBillsSummary(
     userId: string,
     year: number,
@@ -1628,8 +1607,7 @@ export class CustomersService {
     return items;
   }
 
-  /** One customer's bill for a month, with previous dues and payments.
-   */
+  /** One customer's bill for a month, with previous dues and payments. */
   async getCustomerBillSummary(
     userId: string,
     customerId: string,
@@ -1753,8 +1731,7 @@ export class CustomersService {
     };
   }
 
-  /** Customer id from an entity, a reference or a plain id.
-   */
+  /** Customer id from an entity, a reference or a plain id. */
   private extractCustomerId(customer: any): string {
     if (!customer) return '';
     if (typeof customer === 'string') return customer;
@@ -1768,8 +1745,7 @@ export class CustomersService {
     return String(customer);
   }
 
-  /** Payment as sent to the app.
-   */
+  /** Payment as sent to the app. */
   private serializePayment(payment: PaymentEntry) {
     return {
       id: payment.pid,

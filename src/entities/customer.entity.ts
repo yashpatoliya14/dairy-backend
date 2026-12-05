@@ -14,8 +14,7 @@ export enum NotificationChannel {
   WHATSAPP = 'whatsapp',
 }
 
-/** A dairy's customer, with default liters and price.
- */
+/** A dairy's customer, with default liters and price. */
 @Entity({ tableName: 'customers' })
 @Unique({ properties: ['distributor', 'uniqueNumber'] })
 export class Customer {

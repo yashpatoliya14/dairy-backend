@@ -8,8 +8,7 @@ import {
 } from 'class-validator';
 import { IsCustomerPhoneNumber } from './customer-phone.validator.js';
 
-/** Body of POST /customers.
- */
+/** Body of POST /customers. */
 export class CreateCustomerDto {
   @IsString()
   @IsNotEmpty()

@@ -10,8 +10,7 @@ import {
 } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 
-/** Razorpay plan and message purchases.
- */
+/** Razorpay plan and message purchases. */
 @Module({
   // JwtAuthGuard needs the User and Distributor repositories in this module.
   imports: [AuthModule, MikroOrmModule.forFeature([Distributor, User])],

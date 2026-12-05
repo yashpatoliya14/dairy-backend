@@ -579,6 +579,27 @@ describe('CustomersService - Milk Entries & Card', () => {
     );
   });
 
+  it('parseScannedCardText rejoins conjuncts and vowel signs that OCR split apart', () => {
+    const defaults = { defaultLiters: 1, defaultPrice: 60 };
+    // Tesseract output with stray spaces: before vowel signs, and after the virama of a conjunct.
+    const guj = service.parseScannedCardText(
+      'નામ: લક્ ષ્ મી બ ેન\nમોબાઈલ 9898022342',
+      defaults,
+    );
+    expect(guj?.name).toBe('લક્ષ્મી બેન');
+    const hin = service.parseScannedCardText(
+      'नाम: श्र ी कृष् ण यादव\nमोबाइल 9876543210',
+      defaults,
+    );
+    expect(hin?.name).toBe('श्री कृष्ण यादव');
+    // A name written with a zero-width joiner is kept, not rejected as junk.
+    const zwj = service.parseScannedCardText(
+      'નામ: ર‍મેશ\nમોબાઈલ 9898022342',
+      defaults,
+    );
+    expect(zwj?.name).toBe('ર‍મેશ');
+  });
+
   it('parseScannedCardText detects Gujarati, Hindi, and English names, mobile, and milk with dairy fallback', () => {
     const defaults = { defaultLiters: 1.5, defaultPrice: 50 };
 

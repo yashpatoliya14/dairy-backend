@@ -33,8 +33,7 @@ export const ABANDON_AFTER_MS = 30 * 60_000;
 
 export type PaymentStatus = 'paid' | 'pending' | 'failed';
 
-/** Paid, failed or pending status of a plan order.
- */
+/** Paid, failed or pending status of a plan order. */
 export function paymentStatus(
   row: Pick<PaymentRow, 'status' | 'created_at'>,
   now = new Date(),
@@ -45,8 +44,7 @@ export function paymentStatus(
     : 'pending';
 }
 
-/** Display name for a tier: "Starter", "Standard" or "Custom".
- */
+/** Display name for a tier: "Starter", "Standard" or "Custom". */
 const tierName = (tier?: string) =>
   tier && isFixedTier(tier) ? tier[0].toUpperCase() + tier.slice(1) : 'Custom';
 

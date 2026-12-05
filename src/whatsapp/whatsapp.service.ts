@@ -237,8 +237,7 @@ export interface BulkMessageJob {
   }>;
 }
 
-/** Talks to Meta's WhatsApp Cloud API and keeps the message logs.
- */
+/** Talks to Meta's WhatsApp Cloud API and keeps the message logs. */
 @Injectable()
 export class WhatsAppService {
   private readonly logger = new Logger(WhatsAppService.name);
@@ -278,8 +277,7 @@ export class WhatsAppService {
     });
   }
 
-  /** Sends a customer today's milk entry.
-   */
+  /** Sends a customer today's milk entry. */
   async sendMilkEntryMessage(input: {
     phoneNumber: string;
     customerName: string;
@@ -297,8 +295,7 @@ export class WhatsAppService {
     });
   }
 
-  /** Sends a plain text message.
-   */
+  /** Sends a plain text message. */
   async sendTextMessage(
     dto: SendTextMessageDto,
   ): Promise<{ messageId: string }> {
@@ -312,8 +309,7 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
-  /** Sends an approved template with its parameters.
-   */
+  /** Sends an approved template with its parameters. */
   async sendTemplateMessage(
     dto: SendTemplateMessageDto,
   ): Promise<{ messageId: string }> {
@@ -347,8 +343,7 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
-  /** Sends one template to many numbers and reports each result.
-   */
+  /** Sends one template to many numbers and reports each result. */
   async sendBulkTemplateMessages(
     customers: Array<{ phone: string; name: string }>,
     templateName: string,
@@ -660,8 +655,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Sends an image by URL.
-   */
+  /** Sends an image by URL. */
   async sendImageMessage(
     to: string,
     imageUrl: string,
@@ -677,8 +671,7 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
-  /** Sends a document (e.g. a PDF bill) by URL.
-   */
+  /** Sends a document (e.g. a PDF bill) by URL. */
   async sendDocumentMessage(
     to: string,
     documentUrl: string,
@@ -699,8 +692,7 @@ export class WhatsAppService {
     return this.messageResult(data);
   }
 
-  /** Admin debug: reads any Graph API object by id.
-   */
+  /** Admin debug: reads any Graph API object by id. */
   async inspectNode(id: string): Promise<unknown> {
     try {
       const res = await this.httpClient.get(`/${id}`);
@@ -710,8 +702,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Admin: the business account's message templates.
-   */
+  /** Admin: the business account's message templates. */
   async listTemplates(): Promise<unknown[]> {
     const wabaId = this.requiredConfig('WHATSAPP_BUSINESS_ACCOUNT_ID');
     try {
@@ -724,8 +715,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Admin: submits the bill template to Meta for approval.
-   */
+  /** Admin: submits the bill template to Meta for approval. */
   async createBillTemplate(): Promise<{
     id: string;
     status: string;
@@ -768,8 +758,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Admin: checks the WhatsApp config, phone number and templates.
-   */
+  /** Admin: checks the WhatsApp config, phone number and templates. */
   async getDiagnostics(): Promise<Record<string, unknown>> {
     const wabaId = this.requiredConfig('WHATSAPP_BUSINESS_ACCOUNT_ID');
     const phoneNumberId = this.requiredConfig('WHATSAPP_PHONE_NUMBER_ID');
@@ -815,8 +804,7 @@ export class WhatsAppService {
     return result;
   }
 
-  /** Marks an incoming message as read.
-   */
+  /** Marks an incoming message as read. */
   async markMessageAsRead(messageId: string): Promise<void> {
     await this.postMessage({
       messaging_product: 'whatsapp',
@@ -825,8 +813,7 @@ export class WhatsAppService {
     });
   }
 
-  /** Returns the challenge if Meta's verify token matches, else null.
-   */
+  /** Returns the challenge if Meta's verify token matches, else null. */
   verifyWebhook(mode: string, token: string, challenge: string): string | null {
     const verifyToken = this.config.get<string>(
       'WHATSAPP_WEBHOOK_VERIFY_TOKEN',
@@ -866,8 +853,7 @@ export class WhatsAppService {
 
   private warnedNoAppSecret = false;
 
-  /** Handles delivery and message updates sent by Meta.
-   */
+  /** Handles delivery and message updates sent by Meta. */
   processWebhookPayload(payload: MetaWebhookPayload): void {
     if (payload.object !== 'whatsapp_business_account') return;
     for (const entry of payload.entry ?? []) {
@@ -898,8 +884,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Posts a message to the Cloud API and returns its id.
-   */
+  /** Posts a message to the Cloud API and returns its id. */
   private async postMessage(body: Record<string, unknown>) {
     const phoneNumberId = this.requiredConfig('WHATSAPP_PHONE_NUMBER_ID');
     this.requiredConfig('WHATSAPP_ACCESS_TOKEN');
@@ -914,8 +899,7 @@ export class WhatsAppService {
     }
   }
 
-  /** Message id from Meta's reply, or throws.
-   */
+  /** Message id from Meta's reply, or throws. */
   private messageResult(data: MetaMessageResponse): { messageId: string } {
     const messageId = data.messages?.[0]?.id;
     if (!messageId) {
@@ -924,8 +908,7 @@ export class WhatsAppService {
     return { messageId };
   }
 
-  /** Config value, or throws naming the missing key.
-   */
+  /** Config value, or throws naming the missing key. */
   private requiredConfig(key: string): string {
     const value = this.config.get<string>(key);
     if (!value) {
@@ -935,8 +918,7 @@ export class WhatsAppService {
     return value;
   }
 
-  /** Phone number in the format Meta expects (digits with country code).
-   */
+  /** Phone number in the format Meta expects (digits with country code). */
   private normalizePhoneNumber(value: string): string {
     let normalized = value.replace(/[^\d]/g, '');
     if (normalized.length === 10 && /^[6-9]\d{9}$/.test(normalized)) {
@@ -950,8 +932,7 @@ export class WhatsAppService {
     return normalized;
   }
 
-  /** Phone number with the middle digits hidden, for logs.
-   */
+  /** Phone number with the middle digits hidden, for logs. */
   private maskPhoneNumber(phone: string): string {
     if (phone.length <= 4) return phone;
     const visibleStart = Math.min(4, Math.floor(phone.length / 2));
@@ -964,8 +945,7 @@ export class WhatsAppService {
     );
   }
 
-  /** Turns a Meta API error into a 502 with a readable message.
-   */
+  /** Turns a Meta API error into a 502 with a readable message. */
   private apiException(error: unknown, fallback: string): BadGatewayException {
     const axiosError = error as AxiosError<{
       error?: { message?: string; error_data?: { details?: string } };
@@ -980,8 +960,7 @@ export class WhatsAppService {
     return new BadGatewayException(msg);
   }
 
-  /** Readable message from any error.
-   */
+  /** Readable message from any error. */
   private errorMessage(error: unknown): string {
     const axiosError = error as AxiosError<{
       error?: { message?: string; error_data?: { details?: string } };
@@ -991,8 +970,7 @@ export class WhatsAppService {
     return error instanceof Error ? error.message : 'Unknown WhatsApp error';
   }
 
-  /** Today's milk entries with each customer's daily message status.
-   */
+  /** Today's milk entries with each customer's daily message status. */
   async getDailySummary(userId: string, dateStr?: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1235,8 +1213,7 @@ export class WhatsAppService {
     };
   }
 
-  /** Creates or updates a customer's daily message log.
-   */
+  /** Creates or updates a customer's daily message log. */
   async updateMessageStatus(userId: string, dto: UpdateDailyMessageStatusDto) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1356,8 +1333,7 @@ export class WhatsAppService {
     }
   }
 
-  /** A customer's last 30 message logs.
-   */
+  /** A customer's last 30 message logs. */
   async getCustomerMessageHistory(userId: string, customerId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
@@ -1389,8 +1365,7 @@ export class WhatsAppService {
     }));
   }
 
-  /** Sends one customer's daily milk message and logs the result.
-   */
+  /** Sends one customer's daily milk message and logs the result. */
   async sendDailyEntry(
     userId: string,
     dto: SendDailyEntryDto,
@@ -1668,14 +1643,12 @@ export class WhatsAppService {
     }
   }
 
-  /** Progress of a bulk send, or null if unknown.
-   */
+  /** Progress of a bulk send, or null if unknown. */
   getBulkJobStatus(jobId: string): BulkMessageJob | null {
     return this.bulkJobs.get(jobId) ?? null;
   }
 
-  /** Starts sending daily messages to many customers in the background.
-   */
+  /** Starts sending daily messages to many customers in the background. */
   async sendBulkDailyEntries(
     userId: string,
     dto: SendDailyEntryBulkDto,

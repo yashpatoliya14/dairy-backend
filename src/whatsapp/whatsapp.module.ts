@@ -12,8 +12,7 @@ import { MilkEntry } from '../entities/milk-entry.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
 import { User } from '../entities/user.entity.js';
 
-/** WhatsApp Cloud API sends, message logs and the webhook.
- */
+/** WhatsApp Cloud API sends, message logs and the webhook. */
 @Module({
   imports: [
     ConfigModule,

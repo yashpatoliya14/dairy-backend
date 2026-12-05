@@ -7,8 +7,7 @@ import {
   Min,
 } from 'class-validator';
 
-/** Body of POST /customers/:id/entries.
- */
+/** Body of POST /customers/:id/entries. */
 export class CreateMilkEntryDto {
   @IsDateString()
   entryDate!: string;

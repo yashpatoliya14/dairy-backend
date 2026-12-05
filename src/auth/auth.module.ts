@@ -11,8 +11,7 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { AdminAuthGuard } from '../guards/admin-auth.guard.js';
 import { MailService } from './mail.service.js';
 
-/** Authentication: JWT, guards and email codes.
- */
+/** Authentication: JWT, guards and email codes. */
 @Module({
   imports: [
     ConfigModule,

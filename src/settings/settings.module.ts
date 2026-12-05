@@ -8,8 +8,7 @@ import { User } from '../entities/user.entity.js';
 import { SettingsController } from './settings.controller.js';
 import { SettingsService } from './settings.service.js';
 
-/** Per-dairy app settings.
- */
+/** Per-dairy app settings. */
 @Module({
   imports: [
     AuthModule,

@@ -8,8 +8,7 @@ import {
   Min,
 } from 'class-validator';
 
-/** Body of POST /customers/:id/payments.
- */
+/** Body of POST /customers/:id/payments. */
 export class CreatePaymentEntryDto {
   @IsInt()
   @Min(2000)

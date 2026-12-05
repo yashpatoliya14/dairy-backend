@@ -26,8 +26,7 @@ export enum MessageType {
   MONTHLY = 'monthly',
 }
 
-/** One WhatsApp message to a customer: type, date and delivery status.
- */
+/** One WhatsApp message to a customer: type, date and delivery status. */
 @Entity({ tableName: 'message_logs' })
 @Unique({ properties: ['distributor', 'customer', 'type', 'entryDate'] })
 @Index({ properties: ['distributor', 'entryDate'] })

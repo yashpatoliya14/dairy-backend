@@ -30,8 +30,7 @@ export class PaymentsController {
     return this.payments.quote(req.user.sub, body);
   }
 
-  /** POST /api/create-order: Razorpay order for a plan.
-   */
+  /** POST /api/create-order: Razorpay order for a plan. */
   @Post('create-order')
   @HttpCode(200)
   createOrder(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
@@ -58,8 +57,7 @@ export class PaymentsController {
     return this.payments.resetForTesting(req.user.sub);
   }
 
-  /** POST /api/verify-payment: confirms a payment and turns the plan on.
-   */
+  /** POST /api/verify-payment: confirms a payment and turns the plan on. */
   @Post('verify-payment')
   @HttpCode(200)
   verifyPayment(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
@@ -72,8 +70,7 @@ export class PaymentsController {
 export class RazorpayWebhookController {
   constructor(private readonly payments: PaymentsService) {}
 
-  /** POST /api/razorpay-webhook: Razorpay's server-side payment notice.
-   */
+  /** POST /api/razorpay-webhook: Razorpay's server-side payment notice. */
   @Post('razorpay-webhook')
   @HttpCode(200)
   webhook(

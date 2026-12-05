@@ -6,8 +6,7 @@ import { runMigration } from './migrations/run-migration.js';
 import express from 'express';
 import compression from 'compression';
 
-/** Sets up and starts the HTTP server.
- */
+/** Sets up and starts the HTTP server. */
 async function bootstrap() {
   try {
     await runMigration();

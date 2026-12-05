@@ -31,8 +31,7 @@ export interface CustomerFilterQuery {
   status?: 'active' | 'inactive' | 'all';
 }
 
-/** Admin panel data: dairies, customers, totals and plan changes.
- */
+/** Admin panel data: dairies, customers, totals and plan changes. */
 @Injectable()
 export class DistributorsService {
   constructor(
@@ -48,8 +47,7 @@ export class DistributorsService {
     private readonly paymentEntries: EntityRepository<PaymentEntry>,
   ) {}
 
-  /** All dairies with their plan and status.
-   */
+  /** All dairies with their plan and status. */
   async listDistributors(
     search?: string,
     status?: 'active' | 'inactive' | 'all',
@@ -132,8 +130,7 @@ export class DistributorsService {
     });
   }
 
-  /** Totals across all dairies: customers, milk, money received and due.
-   */
+  /** Totals across all dairies: customers, milk, money received and due. */
   async getStats() {
     const [allDistributors, allCustomers, allMilkEntries, allPayments] =
       await Promise.all([
@@ -228,8 +225,7 @@ export class DistributorsService {
     };
   }
 
-  /** One dairy with its customers and totals.
-   */
+  /** One dairy with its customers and totals. */
   async getDistributorDetails(did: string) {
     const distributor = await this.distributors.findOne(
       { did },
@@ -322,8 +318,7 @@ export class DistributorsService {
     };
   }
 
-  /** One customer with entries, payments and monthly totals.
-   */
+  /** One customer with entries, payments and monthly totals. */
   async getCustomerDetails(cid: string) {
     const customer = await this.customers.findOne(
       { cid },
@@ -486,8 +481,7 @@ export class DistributorsService {
     };
   }
 
-  /** Recent payments across all dairies.
-   */
+  /** Recent payments across all dairies. */
   async getTransactions() {
     const payments = await this.paymentEntries.find(
       {},
@@ -562,8 +556,7 @@ export class DistributorsService {
     };
   }
 
-  /** Activates or deactivates a dairy.
-   */
+  /** Activates or deactivates a dairy. */
   async updateStatus(did: string, isActive: boolean) {
     const distributor = await this.distributors.findOne(
       { did },
@@ -602,8 +595,7 @@ export class DistributorsService {
     };
   }
 
-  /** Sets a dairy's plan; a new period grants its messages.
-   */
+  /** Sets a dairy's plan; a new period grants its messages. */
   async updatePlan(did: string, body: UpdatePlanBody) {
     const customers = body?.customers ?? null;
     if (customers !== null && !isPlanCustomers(customers)) {
@@ -641,8 +633,7 @@ export class DistributorsService {
     return { success: true, did, plan: planSummary(plan) };
   }
 
-  /** Customers across all dairies, filtered by query.
-   */
+  /** Customers across all dairies, filtered by query. */
   async listCustomers(filter: CustomerFilterQuery) {
     const where: Record<string, any> = {};
 

@@ -22,8 +22,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 
-/** Root module: config, database and every feature module.
- */
+/** Root module: config, database and every feature module. */
 @Module({
   imports: [
     ConfigModule.forRoot({

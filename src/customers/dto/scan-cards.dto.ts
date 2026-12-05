@@ -7,8 +7,7 @@ import {
   MaxLength,
 } from 'class-validator';
 
-/** Body of POST /customers/scan-cards.
- */
+/** Body of POST /customers/scan-cards. */
 export class ScanCardsDto {
   @IsArray()
   @ArrayMinSize(1)

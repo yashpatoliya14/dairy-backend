@@ -34,8 +34,7 @@ import {
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
-/** WhatsApp sends (metered by plan), message status and Meta's webhook.
- */
+/** WhatsApp sends (metered by plan), message status and Meta's webhook. */
 @Controller('whatsapp')
 export class WhatsAppController {
   constructor(
@@ -55,8 +54,7 @@ export class WhatsAppController {
       : send();
   }
 
-  /** GET /whatsapp/webhook: Meta's webhook verification handshake.
-   */
+  /** GET /whatsapp/webhook: Meta's webhook verification handshake. */
   @Get('webhook')
   verifyWebhook(
     @Query('hub.mode') mode: string,
@@ -68,8 +66,7 @@ export class WhatsAppController {
     return result;
   }
 
-  /** POST /whatsapp/webhook: delivery updates from Meta (signature checked).
-   */
+  /** POST /whatsapp/webhook: delivery updates from Meta (signature checked). */
   @Post('webhook')
   @HttpCode(200)
   handleWebhook(
@@ -84,8 +81,7 @@ export class WhatsAppController {
     return 'EVENT_RECEIVED';
   }
 
-  /** GET /whatsapp/daily-summary: who got today's message and who didn't.
-   */
+  /** GET /whatsapp/daily-summary: who got today's message and who didn't. */
   @UseGuards(JwtAuthGuard)
   @Get('daily-summary')
   getDailySummary(
@@ -95,8 +91,7 @@ export class WhatsAppController {
     return this.whatsappService.getDailySummary(request.user.sub, date);
   }
 
-  /** POST /whatsapp/daily-message-status: marks a daily message sent or failed.
-   */
+  /** POST /whatsapp/daily-message-status: marks a daily message sent or failed. */
   @UseGuards(JwtAuthGuard)
   @Post('daily-message-status')
   updateDailyMessageStatus(
@@ -106,8 +101,7 @@ export class WhatsAppController {
     return this.whatsappService.updateMessageStatus(request.user.sub, dto);
   }
 
-  /** POST /whatsapp/send-daily-entry: sends one customer's daily entry.
-   */
+  /** POST /whatsapp/send-daily-entry: sends one customer's daily entry. */
   @UseGuards(JwtAuthGuard)
   @Post('send-daily-entry')
   @RateLimit(...Limits.whatsapp)
@@ -118,8 +112,7 @@ export class WhatsAppController {
     return this.whatsappService.sendDailyEntry(request.user.sub, dto);
   }
 
-  /** POST /whatsapp/send-daily-entry-bulk: starts a background send to many customers.
-   */
+  /** POST /whatsapp/send-daily-entry-bulk: starts a background send to many customers. */
   @UseGuards(JwtAuthGuard)
   @Post('send-daily-entry-bulk')
   @RateLimit(...Limits.whatsapp)
@@ -130,8 +123,7 @@ export class WhatsAppController {
     return this.whatsappService.sendBulkDailyEntries(request.user.sub, dto);
   }
 
-  /** GET /whatsapp/bulk-job/:jobId: progress of a bulk send.
-   */
+  /** GET /whatsapp/bulk-job/:jobId: progress of a bulk send. */
   @UseGuards(JwtAuthGuard)
   @Get('bulk-job/:jobId')
   getBulkJobStatus(@Param('jobId') jobId: string) {
@@ -142,8 +134,7 @@ export class WhatsAppController {
     return job;
   }
 
-  /** GET /whatsapp/customers/:id/history: a customer's last 30 messages.
-   */
+  /** GET /whatsapp/customers/:id/history: a customer's last 30 messages. */
   @UseGuards(JwtAuthGuard)
   @Get('customers/:customerId/history')
   getCustomerHistory(
@@ -156,8 +147,7 @@ export class WhatsAppController {
     );
   }
 
-  /** POST /whatsapp/send-text: free text message (uses 1 message).
-   */
+  /** POST /whatsapp/send-text: free text message (uses 1 message). */
   @UseGuards(JwtAuthGuard)
   @Post('send-text')
   @RateLimit(...Limits.whatsapp)
@@ -191,8 +181,7 @@ export class WhatsAppController {
     });
   }
 
-  /** POST /whatsapp/send-template: approved template message (uses 1 message).
-   */
+  /** POST /whatsapp/send-template: approved template message (uses 1 message). */
   @UseGuards(JwtAuthGuard)
   @Post('send-template')
   @RateLimit(...Limits.whatsapp)
@@ -205,8 +194,7 @@ export class WhatsAppController {
     );
   }
 
-  /** POST /whatsapp/send-bulk: one template to many customers.
-   */
+  /** POST /whatsapp/send-bulk: one template to many customers. */
   @UseGuards(JwtAuthGuard)
   @Post('send-bulk')
   @RateLimit(...Limits.whatsapp)

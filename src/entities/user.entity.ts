@@ -12,8 +12,7 @@ export enum UserRole {
   SUPER_ADMIN = 'super_admin',
 }
 
-/** A login account: distributor or admin.
- */
+/** A login account: distributor or admin. */
 @Entity({ tableName: 'users' })
 export class User {
   @PrimaryKey({ type: 'uuid', defaultRaw: 'gen_random_uuid()' })

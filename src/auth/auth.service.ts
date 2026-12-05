@@ -33,8 +33,7 @@ import {
   normalizePhone,
 } from '../utils/auth.utils.js';
 
-/** Accounts, login tokens, verification and password reset codes.
- */
+/** Accounts, login tokens, verification and password reset codes. */
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -51,8 +50,7 @@ export class AuthService {
     private readonly mailService: MailService,
   ) {}
 
-  /** Creates user, distributor and trial plan, then emails a verification code.
-   */
+  /** Creates user, distributor and trial plan, then emails a verification code. */
   async signup(dto: SignupDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -189,8 +187,7 @@ export class AuthService {
     };
   }
 
-  /** Checks email (or phone) and password, and returns a distributor token.
-   */
+  /** Checks email (or phone) and password, and returns a distributor token. */
   async login(dto: LoginDto) {
     const rawIdentifier = (dto.email ?? '').trim();
     if (!rawIdentifier) {
@@ -257,8 +254,7 @@ export class AuthService {
     return this.issueToken(user, distributor);
   }
 
-  /** Login for admin accounts only.
-   */
+  /** Login for admin accounts only. */
   async adminLogin(dto: LoginDto) {
     const rawIdentifier = (dto.email ?? '').trim();
     if (!rawIdentifier) {
@@ -319,8 +315,7 @@ export class AuthService {
     return this.issueAdminToken(user);
   }
 
-  /** Marks the email verified if the code matches and has not expired.
-   */
+  /** Marks the email verified if the code matches and has not expired. */
   async verifyEmail(dto: VerifyEmailDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -359,8 +354,7 @@ export class AuthService {
     return this.issueToken(user, distributor);
   }
 
-  /** Sends a fresh verification code.
-   */
+  /** Sends a fresh verification code. */
   async resendVerification(dto: ResendVerificationDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -387,8 +381,7 @@ export class AuthService {
     return { message: 'Verification code sent to your email' };
   }
 
-  /** Emails a password reset code.
-   */
+  /** Emails a password reset code. */
   async forgotPassword(dto: ForgotPasswordDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -418,8 +411,7 @@ export class AuthService {
     return { message: 'Reset code sent to your email address' };
   }
 
-  /** Sets a new password when the reset code matches.
-   */
+  /** Sets a new password when the reset code matches. */
   async resetPassword(dto: ResetPasswordDto) {
     const rawEmail = dto.email?.trim() ?? '';
     const email = rawEmail.toLowerCase();
@@ -449,8 +441,7 @@ export class AuthService {
     return { message: 'Password reset successfully' };
   }
 
-  /** Profile, dairy and plan of a user.
-   */
+  /** Profile, dairy and plan of a user. */
   async profile(uid: string) {
     const user = await this.users.findOne({ uid });
     if (!user) throw new UnauthorizedException('User account not found');
@@ -481,8 +472,7 @@ export class AuthService {
     };
   }
 
-  /** Updates profile fields; phone numbers must stay unique.
-   */
+  /** Updates profile fields; phone numbers must stay unique. */
   async updateProfile(uid: string, dto: UpdateProfileDto) {
     const user = await this.users.findOne({ uid });
     if (!user) throw new UnauthorizedException('User account not found');
@@ -550,8 +540,7 @@ export class AuthService {
     };
   }
 
-  /** Changes the password after checking the current one.
-   */
+  /** Changes the password after checking the current one. */
   async changePassword(uid: string, dto: ChangePasswordDto) {
     const user = await this.users.findOne({ uid });
     if (!user || user.isActive === false) {
@@ -567,8 +556,7 @@ export class AuthService {
     return { message: 'Password changed successfully' };
   }
 
-  /** Signs a distributor JWT and builds the login response.
-   */
+  /** Signs a distributor JWT and builds the login response. */
   private issueToken(user: User, distributor: Distributor) {
     const payload = {
       sub: user.uid,
@@ -591,8 +579,7 @@ export class AuthService {
     };
   }
 
-  /** Signs an admin JWT and builds the login response.
-   */
+  /** Signs an admin JWT and builds the login response. */
   private issueAdminToken(user: User) {
     const payload = {
       sub: user.uid,
@@ -626,20 +613,17 @@ export class AuthService {
     return false;
   }
 
-  /** Random numeric code for email verification or reset.
-   */
+  /** Random numeric code for email verification or reset. */
   private createCode() {
     return randomInt(100000, 1000000).toString();
   }
 
-  /** SHA-256 of a code; only the hash is stored.
-   */
+  /** SHA-256 of a code; only the hash is stored. */
   private hashCode(code: string) {
     return createHash('sha256').update(code).digest('hex');
   }
 
-  /** Expiry time for a new email code.
-   */
+  /** Expiry time for a new email code. */
   private expiresAt() {
     return new Date(Date.now() + 15 * 60 * 1000);
   }

@@ -4,8 +4,7 @@ import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
 import { MessageKind, istDayOf, planBlockReason, planSummary } from './plan.js';
 
-/** Takes messages off a dairy's balance for each WhatsApp send.
- */
+/** Takes messages off a dairy's balance for each WhatsApp send. */
 @Injectable()
 export class PlanService {
   constructor(
@@ -35,8 +34,7 @@ export class PlanService {
       );
   }
 
-  /** Distributor id of a user, or throws 403.
-   */
+  /** Distributor id of a user, or throws 403. */
   async didFor(userId: string) {
     const d = await this.distributors.findOne({ user: { uid: userId } });
     if (!d) throw new ForbiddenException('Distributor account not found');

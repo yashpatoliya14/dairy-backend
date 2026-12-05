@@ -54,8 +54,7 @@ export function isValidCustomerPhone(input: unknown): boolean {
   return !digits.startsWith('0');
 }
 
-/** Validation decorator: an optional, valid customer phone number.
- */
+/** Validation decorator: an optional, valid customer phone number. */
 export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
   return function (object: Object, propertyName: string) {
     registerDecorator({
@@ -68,8 +67,7 @@ export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
         ...validationOptions,
       },
       validator: {
-        /** Empty is allowed; otherwise it must be a valid phone number.
-         */
+        /** Empty is allowed; otherwise it must be a valid phone number. */
         validate(value: any, _args: ValidationArguments) {
           return isValidCustomerPhone(value);
         },

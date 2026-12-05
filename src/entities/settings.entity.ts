@@ -7,8 +7,7 @@
 } from '@mikro-orm/decorators/legacy';
 import { Distributor } from './distributor.entity.js';
 
-/** A dairy's app settings (default liters, price, theme...).
- */
+/** A dairy's app settings (default liters, price, theme...). */
 @Entity({ tableName: 'settings' })
 @Unique({ properties: ['distributor'] })
 export class Settings {

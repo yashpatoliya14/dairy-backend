@@ -22,78 +22,68 @@ import { SignupDto } from './dto/signup.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 
-/** Signup, login, email verification, password reset and profile.
- */
+/** Signup, login, email verification, password reset and profile. */
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  /** POST /auth/signup: creates the account and emails a verification code.
-   */
+  /** POST /auth/signup: creates the account and emails a verification code. */
   @Post('signup')
   @RateLimit(...Limits.signup)
   signup(@Body() dto: SignupDto) {
     return this.authService.signup(dto);
   }
 
-  /** POST /auth/verify-email: confirms the emailed code.
-   */
+  /** POST /auth/verify-email: confirms the emailed code. */
   @Post('verify-email')
   @RateLimit(...Limits.code)
   verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.authService.verifyEmail(dto);
   }
 
-  /** POST /auth/resend-verification: emails a new code.
-   */
+  /** POST /auth/resend-verification: emails a new code. */
   @Post('resend-verification')
   @RateLimit(...Limits.email)
   resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerification(dto);
   }
 
-  /** POST /auth/forgot-password: emails a reset code.
-   */
+  /** POST /auth/forgot-password: emails a reset code. */
   @Post('forgot-password')
   @RateLimit(...Limits.email)
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
-  /** POST /auth/reset-password: sets a new password with the reset code.
-   */
+  /** POST /auth/reset-password: sets a new password with the reset code. */
   @Post('reset-password')
   @RateLimit(...Limits.code)
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
 
-  /** POST /auth/login: distributor login, returns a JWT.
-   */
+  /** POST /auth/login: distributor login, returns a JWT. */
   @Post('login')
   @RateLimit(...Limits.login)
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
 
-  /** POST /auth/admin/login: admin panel login.
-   */
+  /** POST /auth/admin/login: admin panel login. */
   @Post('admin/login')
   @RateLimit(...Limits.login)
   adminLogin(@Body() dto: LoginDto) {
     return this.authService.adminLogin(dto);
   }
 
-  /** GET /auth/profile: the signed-in user's profile.
-   */
+  /** GET /auth/profile: the signed-in user's profile. */
   @Get('profile')
   @UseGuards(JwtAuthGuard)
   profile(@Req() request: Request & { user: AuthenticatedUser }) {
     return this.authService.profile(request.user.sub);
   }
 
-  /** PATCH /auth/profile: updates name, phone or dairy name.
-   */
+  /** PATCH /auth/profile: updates name, phone or dairy name. */
   @Patch('profile')
   @UseGuards(JwtAuthGuard)
   updateProfile(
@@ -103,8 +93,7 @@ export class AuthController {
     return this.authService.updateProfile(request.user.sub, dto);
   }
 
-  /** PATCH /auth/password: changes the password (needs the current one).
-   */
+  /** PATCH /auth/password: changes the password (needs the current one). */
   @Patch('password')
   @UseGuards(JwtAuthGuard)
   changePassword(

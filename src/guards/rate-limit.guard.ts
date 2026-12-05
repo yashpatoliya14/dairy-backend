@@ -43,16 +43,14 @@ export class RateLimiter {
     return 0;
   }
 
-  /** Drops expired counters so memory stays small.
-   */
+  /** Drops expired counters so memory stays small. */
   private sweep(now: number) {
     // Drop keys idle for over an hour (no window here is longer).
     for (const [k, v] of this.hits)
       if (!v.length || v[v.length - 1] < now - 60 * MIN) this.hits.delete(k);
   }
 
-  /** Clears all counters (used by tests).
-   */
+  /** Clears all counters (used by tests). */
   reset() {
     this.hits.clear();
   }
@@ -65,8 +63,7 @@ export function clientIp(req: Request): string {
   return first || req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
-/** Key to count requests by: client IP or signed-in user.
- */
+/** Key to count requests by: client IP or signed-in user. */
 function identity(
   req: Request & { user?: { sub?: string } },
   by: RateRule['by'],
@@ -78,16 +75,14 @@ function identity(
   return typeof id === 'string' && id.trim() ? id.trim().toLowerCase() : null;
 }
 
-/** Rejects requests over the route's @RateLimit rules with 429.
- */
+/** Rejects requests over the route's @RateLimit rules with 429. */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   static readonly limiter = new RateLimiter();
 
   constructor(private readonly reflector: Reflector) {}
 
-  /** Counts the request against each rule; throws 429 when over.
-   */
+  /** Counts the request against each rule; throws 429 when over. */
   canActivate(context: ExecutionContext): boolean {
     const rules =
       this.reflector.get<RateRule[]>(RULES, context.getHandler()) ?? [];

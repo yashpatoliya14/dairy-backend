@@ -13,8 +13,7 @@ import { DistributorsModule } from '../distributors/distributors.module.js';
 import { CustomersController } from './customers.controller.js';
 import { CustomersService } from './customers.service.js';
 
-/** Customers, milk entries, payments and bills.
- */
+/** Customers, milk entries, payments and bills. */
 @Module({
   imports: [
     AuthModule,

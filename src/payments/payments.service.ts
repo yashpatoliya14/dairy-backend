@@ -31,8 +31,7 @@ import {
 
 const ORDERS_URL = 'https://api.razorpay.com/v1/orders';
 
-/** Razorpay orders, payment checks, and applying plans and top-ups.
- */
+/** Razorpay orders, payment checks, and applying plans and top-ups. */
 @Injectable()
 export class PaymentsService {
   private readonly log = new Logger('Payments');
@@ -50,8 +49,7 @@ export class PaymentsService {
     return { selection: s, ...upgradeQuote(d.plan!, s) };
   }
 
-  /** Prices the selection on the server and creates a Razorpay order.
-   */
+  /** Prices the selection on the server and creates a Razorpay order. */
   async createOrder(userId: string, body: unknown) {
     const s = this.selection(body);
     const { keyId, keySecret } = this.keys();
@@ -169,8 +167,7 @@ export class PaymentsService {
     return { success: true, plan: planSummary(d.plan!) };
   }
 
-  /** Checks the payment signature, then applies the plan or top-up once.
-   */
+  /** Checks the payment signature, then applies the plan or top-up once. */
   async verifyPayment(userId: string, body: any) {
     const orderId = body?.razorpay_order_id;
     const paymentId = body?.razorpay_payment_id;
@@ -267,8 +264,7 @@ export class PaymentsService {
     });
   }
 
-  /** Parses a plan selection or throws 400.
-   */
+  /** Parses a plan selection or throws 400. */
   private selection(body: unknown) {
     const s = parseSelection(body);
     if (typeof s === 'string') throw new BadRequestException(s);
@@ -350,16 +346,14 @@ export class PaymentsService {
     }
   }
 
-  /** The user's distributor, or throws 404.
-   */
+  /** The user's distributor, or throws 404. */
   private async distributorFor(userId: string) {
     const d = await this.distributors.findOne({ user: { uid: userId } });
     if (!d) throw new NotFoundException('Distributor account not found');
     return d;
   }
 
-  /** Raw SQL connection.
-   */
+  /** Raw SQL connection. */
   private conn() {
     return this.distributors.getEntityManager().getConnection();
   }

@@ -10,8 +10,7 @@ import { Customer } from './customer.entity.js';
 import { Distributor } from './distributor.entity.js';
 import { User } from './user.entity.js';
 
-/** Milk given to a customer on one day (morning and evening).
- */
+/** Milk given to a customer on one day (morning and evening). */
 @Entity({ tableName: 'milk_entries' })
 @Unique({ properties: ['customer', 'entryDate'] })
 @Index({ properties: ['distributor', 'entryDate'] })

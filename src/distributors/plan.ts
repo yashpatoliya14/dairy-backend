@@ -2,8 +2,7 @@
 
 // Admin types any customer count; pricing scales per customer from the per-100 rates.
 export const PLAN_MAX_CUSTOMERS = 100_000;
-/** True for a whole, positive customer count within the plan limit.
- */
+/** True for a whole, positive customer count within the plan limit. */
 export const isPlanCustomers = (n: unknown): n is number =>
   Number.isInteger(n) &&
   (n as number) >= 1 &&
@@ -41,8 +40,7 @@ export const PLAN_PERIODS: Record<number, { label: string; discount: number }> =
 
 export type FixedTier = keyof typeof PLAN_TIERS;
 export type PlanTier = FixedTier | 'custom';
-/** True for the fixed-price tiers (Starter, Standard).
- */
+/** True for the fixed-price tiers (Starter, Standard). */
 export const isFixedTier = (t: unknown): t is FixedTier =>
   t === 'starter' || t === 'standard';
 export const TIER_PERIODS = [1, 12];
@@ -97,8 +95,7 @@ export function tierPrice(tier: FixedTier, months: number) {
 export const topupPrice = (messages: number) =>
   Math.round(messages * TOPUP_PRICE * 100) / 100;
 
-/** Builds the price info for a plan: monthly and period price, savings and quota.
- */
+/** Builds the price info for a plan: monthly and period price, savings and quota. */
 function priced(price: number, quota: number, cost: number, months: number) {
   const discount = PLAN_PERIODS[months]?.discount ?? 0;
   const round = (n: number) => Math.round(n * 100) / 100;

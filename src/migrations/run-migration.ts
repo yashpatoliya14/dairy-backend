@@ -2,8 +2,7 @@ import 'dotenv/config';
 // @ts-ignore
 import pg from 'pg';
 
-/** Idempotent schema changes; runs on every startup.
- */
+/** Idempotent schema changes; runs on every startup. */
 export async function runMigration() {
   const rawUrl = process.env.DATABASE_URL || '';
   const connectionString = rawUrl.includes('?')

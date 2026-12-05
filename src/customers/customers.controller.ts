@@ -30,8 +30,7 @@ import { CustomersService } from './customers.service.js';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
-/** Customers, milk entries, other items, payments and bills of the signed-in dairy.
- */
+/** Customers, milk entries, other items, payments and bills of the signed-in dairy. */
 @Controller('customers')
 @UseGuards(JwtAuthGuard)
 export class CustomersController {
@@ -42,15 +41,13 @@ export class CustomersController {
     private readonly plans?: PlanService,
   ) {}
 
-  /** POST /customers: adds a customer.
-   */
+  /** POST /customers: adds a customer. */
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() dto: CreateCustomerDto) {
     return this.customersService.create(request.user.sub, dto);
   }
 
-  /** POST /customers/bulk: adds many customers at once.
-   */
+  /** POST /customers/bulk: adds many customers at once. */
   @Post('bulk')
   bulkCreate(
     @Req() request: AuthenticatedRequest,
@@ -59,8 +56,7 @@ export class CustomersController {
     return this.customersService.bulkCreate(request.user.sub, dto.customers);
   }
 
-  /** POST /customers/scan-cards: reads customers from photos of paper cards.
-   */
+  /** POST /customers/scan-cards: reads customers from photos of paper cards. */
   @Post('scan-cards')
   @RateLimit(...Limits.scan)
   scanCards(@Req() request: AuthenticatedRequest, @Body() dto: ScanCardsDto) {
@@ -71,8 +67,7 @@ export class CustomersController {
     );
   }
 
-  /** PATCH /customers/:id: edits a customer.
-   */
+  /** PATCH /customers/:id: edits a customer. */
   @Patch(':customerId')
   update(
     @Req() request: AuthenticatedRequest,
@@ -82,8 +77,7 @@ export class CustomersController {
     return this.customersService.update(request.user.sub, customerId, dto);
   }
 
-  /** POST /customers/:id/entries: saves a milk entry (safe to retry).
-   */
+  /** POST /customers/:id/entries: saves a milk entry (safe to retry). */
   @Post(':customerId/entries')
   createEntry(
     @Req() request: AuthenticatedRequest,
@@ -93,8 +87,7 @@ export class CustomersController {
     return this.customersService.createEntry(request.user.sub, customerId, dto);
   }
 
-  /** POST /customers/:id/other-items: adds a non-milk charge.
-   */
+  /** POST /customers/:id/other-items: adds a non-milk charge. */
   @Post(':customerId/other-items')
   addOtherItem(
     @Req() request: AuthenticatedRequest,
@@ -108,8 +101,7 @@ export class CustomersController {
     );
   }
 
-  /** DELETE /customers/:id/other-items/:itemId: removes a non-milk charge.
-   */
+  /** DELETE /customers/:id/other-items/:itemId: removes a non-milk charge. */
   @Delete(':customerId/other-items/:itemId')
   deleteOtherItem(
     @Req() request: AuthenticatedRequest,
@@ -123,8 +115,7 @@ export class CustomersController {
     );
   }
 
-  /** GET /customers/bootstrap: everything the app's home screen needs in one call.
-   */
+  /** GET /customers/bootstrap: everything the app's home screen needs in one call. */
   @Get('bootstrap')
   getBootstrap(
     @Req() request: AuthenticatedRequest,
@@ -133,8 +124,7 @@ export class CustomersController {
     return this.customersService.getBootstrapData(request.user.sub, date);
   }
 
-  /** GET /customers/monthly-bills: every customer's bill for a month.
-   */
+  /** GET /customers/monthly-bills: every customer's bill for a month. */
   @Get('monthly-bills')
   getMonthlyBills(
     @Req() request: AuthenticatedRequest,
@@ -152,8 +142,7 @@ export class CustomersController {
     );
   }
 
-  /** GET /customers/:id/bill-summary: one customer's bill and dues for a month.
-   */
+  /** GET /customers/:id/bill-summary: one customer's bill and dues for a month. */
   @Get(':customerId/bill-summary')
   getCustomerBillSummary(
     @Req() request: AuthenticatedRequest,
@@ -171,8 +160,7 @@ export class CustomersController {
     );
   }
 
-  /** GET /customers/:id/entries: milk entries, optionally for one month.
-   */
+  /** GET /customers/:id/entries: milk entries, optionally for one month. */
   @Get(':customerId/entries')
   listEntries(
     @Req() request: AuthenticatedRequest,
@@ -199,8 +187,7 @@ export class CustomersController {
     );
   }
 
-  /** DELETE /customers/:id/entries/:entryId: removes a milk entry.
-   */
+  /** DELETE /customers/:id/entries/:entryId: removes a milk entry. */
   @Delete(':customerId/entries/:entryId')
   deleteEntry(
     @Req() request: AuthenticatedRequest,
@@ -214,8 +201,7 @@ export class CustomersController {
     );
   }
 
-  /** POST /customers/:id/entries/notify: sends the entry on WhatsApp (uses 1 message).
-   */
+  /** POST /customers/:id/entries/notify: sends the entry on WhatsApp (uses 1 message). */
   @Post(':customerId/entries/notify')
   notify(
     @Req() request: AuthenticatedRequest,
@@ -232,8 +218,7 @@ export class CustomersController {
       : send();
   }
 
-  /** DELETE /customers/:id: deletes a customer and their records.
-   */
+  /** DELETE /customers/:id: deletes a customer and their records. */
   @Delete(':customerId')
   delete(
     @Req() request: AuthenticatedRequest,
@@ -242,8 +227,7 @@ export class CustomersController {
     return this.customersService.delete(request.user.sub, customerId);
   }
 
-  /** POST /customers/:id/payments: saves the month's total paid.
-   */
+  /** POST /customers/:id/payments: saves the month's total paid. */
   @Post(':customerId/payments')
   savePayment(
     @Req() request: AuthenticatedRequest,
@@ -253,8 +237,7 @@ export class CustomersController {
     return this.customersService.savePayment(request.user.sub, customerId, dto);
   }
 
-  /** GET /customers/:id/payments: one month's payment, or all of them.
-   */
+  /** GET /customers/:id/payments: one month's payment, or all of them. */
   @Get(':customerId/payments')
   getPayments(
     @Req() request: AuthenticatedRequest,
@@ -277,8 +260,7 @@ export class CustomersController {
     return this.customersService.listPayments(request.user.sub, customerId);
   }
 
-  /** DELETE /customers/:id/payments/:paymentId: removes a payment.
-   */
+  /** DELETE /customers/:id/payments/:paymentId: removes a payment. */
   @Delete(':customerId/payments/:paymentId')
   deletePaymentById(
     @Req() request: AuthenticatedRequest,
@@ -290,8 +272,7 @@ export class CustomersController {
     });
   }
 
-  /** DELETE /customers/:id/payments?year&month: removes a month's payment.
-   */
+  /** DELETE /customers/:id/payments?year&month: removes a month's payment. */
   @Delete(':customerId/payments')
   deletePaymentByMonth(
     @Req() request: AuthenticatedRequest,
@@ -307,8 +288,7 @@ export class CustomersController {
     });
   }
 
-  /** GET /customers: all customers with balances, optionally filtered by search.
-   */
+  /** GET /customers: all customers with balances, optionally filtered by search. */
   @Get()
   list(@Req() request: AuthenticatedRequest, @Query('search') search?: string) {
     return this.customersService.list(request.user.sub, search);

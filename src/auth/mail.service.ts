@@ -4,8 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import axios from 'axios';
 
-/** Sends verification and reset codes by email (Brevo, Resend or SMTP).
- */
+/** Sends verification and reset codes by email (Brevo, Resend or SMTP). */
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -53,16 +52,14 @@ export class MailService {
     }
   }
 
-  /** True if at least one email provider is set up.
-   */
+  /** True if at least one email provider is set up. */
   isConfigured(): boolean {
     return Boolean(
       this.resendApiKey || this.brevoApiKey || (this.transporter && this.from),
     );
   }
 
-  /** Emails a verification or password reset code.
-   */
+  /** Emails a verification or password reset code. */
   async sendCode(
     email: string,
     code: string,

@@ -2,14 +2,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import { maskPhone, redactForLog } from './redact.js';
 
-/** Logs each request with sensitive data masked.
- */
+/** Logs each request with sensitive data masked. */
 @Injectable()
 export class RequestLoggingMiddleware implements NestMiddleware {
   private readonly logger = new Logger('HTTP');
 
-  /** Logs each request when its response finishes.
-   */
+  /** Logs each request when its response finishes. */
   use(request: Request, response: Response, next: NextFunction) {
     const startedAt = Date.now();
     const requestBody = this.sanitizeBody(request.body);
@@ -39,8 +37,7 @@ export class RequestLoggingMiddleware implements NestMiddleware {
     next();
   }
 
-  /** Request body with sensitive fields masked.
-   */
+  /** Request body with sensitive fields masked. */
   private sanitizeBody(body: unknown): Record<string, unknown> {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
     return redactForLog(body) as Record<string, unknown>;

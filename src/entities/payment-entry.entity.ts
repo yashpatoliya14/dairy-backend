@@ -10,8 +10,7 @@ import { Customer } from './customer.entity.js';
 import { Distributor } from './distributor.entity.js';
 import { User } from './user.entity.js';
 
-/** Total a customer paid for one month.
- */
+/** Total a customer paid for one month. */
 @Entity({ tableName: 'payment_entries' })
 @Unique({ properties: ['customer', 'year', 'month'] })
 @Index({ properties: ['distributor', 'year', 'month'] })

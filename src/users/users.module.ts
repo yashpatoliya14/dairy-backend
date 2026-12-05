@@ -2,8 +2,7 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { User } from '../entities/user.entity.js';
 
-/** User repository for other modules.
- */
+/** User repository for other modules. */
 @Module({
   imports: [MikroOrmModule.forFeature([User])],
   exports: [MikroOrmModule],

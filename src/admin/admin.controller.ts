@@ -30,15 +30,13 @@ const DID = new ParseUUIDPipe({ version: 'all' });
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
-  /** GET /admin/revenue: plan revenue between two dates.
-   */
+  /** GET /admin/revenue: plan revenue between two dates. */
   @Get('revenue')
   revenue(@Query('from') from?: string, @Query('to') to?: string) {
     return this.admin.revenue(from, to);
   }
 
-  /** GET /admin/plan-payments: plan and top-up orders, newest first.
-   */
+  /** GET /admin/plan-payments: plan and top-up orders, newest first. */
   @Get('plan-payments')
   planPayments(
     @Query('status') status?: string,
@@ -58,15 +56,13 @@ export class AdminController {
     });
   }
 
-  /** GET /admin/distributors/:did/plan: one dairy's plan and message balance.
-   */
+  /** GET /admin/distributors/:did/plan: one dairy's plan and message balance. */
   @Get('distributors/:did/plan')
   dairyPlan(@Param('did', DID) did: string) {
     return this.admin.dairyPlan(did);
   }
 
-  /** PATCH /admin/distributors/:did/plan: set a dairy's plan (audited).
-   */
+  /** PATCH /admin/distributors/:did/plan: set a dairy's plan (audited). */
   @Patch('distributors/:did/plan')
   changePlan(
     @Req() req: AdminRequest,
@@ -76,8 +72,7 @@ export class AdminController {
     return this.admin.changePlan(req.user.sub, did, body ?? {});
   }
 
-  /** PATCH /admin/distributors/:did/quota: give messages or reset usage (audited).
-   */
+  /** PATCH /admin/distributors/:did/quota: give messages or reset usage (audited). */
   @Patch('distributors/:did/quota')
   changeQuota(
     @Req() req: AdminRequest,

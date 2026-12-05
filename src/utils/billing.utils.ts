@@ -4,8 +4,7 @@ export function roundToCurrency(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
-/** Liters times price, rounded to paise.
- */
+/** Liters times price, rounded to paise. */
 export function calculateEntryTotal(
   liters: number,
   pricePerLiter: number,

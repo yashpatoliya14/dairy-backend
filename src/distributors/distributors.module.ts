@@ -11,8 +11,7 @@ import { DistributorsService } from './distributors.service.js';
 import { DistributorsController } from './distributors.controller.js';
 import { PlanService } from './plan.service.js';
 
-/** Admin views of dairies, plus plan metering for sends.
- */
+/** Admin views of dairies, plus plan metering for sends. */
 @Module({
   imports: [
     MikroOrmModule.forFeature([

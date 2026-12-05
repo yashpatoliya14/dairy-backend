@@ -67,11 +67,9 @@ export interface LocalizedBillInput {
   days?: BillDay[];
 }
 
-/** Amount with 2 decimals.
- */
+/** Amount with 2 decimals. */
 const money = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
-/** Liters without trailing zeros.
- */
+/** Liters without trailing zeros. */
 const litres = (n: number) => (Math.round(n * 100) / 100).toString();
 // Meta rejects empty parameters and ones with newlines, tabs or 5+ spaces in a row.
 const clean = (s: string) =>
@@ -80,8 +78,7 @@ const clean = (s: string) =>
     .replace(/ {4,}/g, '   ')
     .trim() || '-';
 
-/** Template name and parameters for a bill in the app's language.
- */
+/** Template name and parameters for a bill in the app's language. */
 export function localizedBillTemplate(b: LocalizedBillInput) {
   const [name, languageCode] = TEMPLATES[b.kind][b.lang];
   const w = WORDS[b.lang];

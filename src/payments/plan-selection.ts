@@ -53,15 +53,13 @@ export function parseTopup(b: any): number | string {
   return n;
 }
 
-/** Price of a message top-up.
- */
+/** Price of a message top-up. */
 export const quoteTopup = (messages: number) => ({
   messages,
   price: topupPrice(messages),
 });
 
-/** Price of a plan selection.
- */
+/** Price of a plan selection. */
 export function quoteSelection(s: PlanSelection) {
   return isFixedTier(s.tier)
     ? tierPrice(s.tier, s.periodMonths)
