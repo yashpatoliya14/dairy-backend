@@ -25,15 +25,17 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.33',
-  build: 95,
-  apk: 'DairyDesk_v1.1.33_Dev.apk',
+  version: '1.1.34',
+  build: 96,
+  apk: 'DairyDesk_v1.1.34_Dev.apk',
   size: '69.3 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
   '• If this update does not install: check no entries are waiting to sync, then uninstall Dairy Desk Dev and install it again (this version uses the final Dairy Desk signing key)\n' +
+  '• Bulk add from card photos reads Hindi and Gujarati names better (joined letters like ક્ષ, श्र), and sideways photos\n' +
+  '• Bulk add accepts Gujarati and Hindi digits in mobile number, liters and price\n' +
   '• Extra messages no longer end with the month: unused messages carry over\n' +
   '• Your plan shows WhatsApp messages used and messages left\n' +
   '• Payment history: Settings > your plan > Payment history shows every plan and message purchase, with the payment ID for support\n' +
@@ -84,10 +86,9 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.33_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.34_Dev.apk';
 
-/** App version and update info for the mobile app.
- */
+/** App version and update info for the mobile app. */
 @Injectable()
 export class AppService {
   private readonly logger = new Logger(AppService.name);
@@ -161,14 +162,12 @@ export class AppService {
     };
   }
 
-  /** Health check text.
-   */
+  /** Health check text. */
   getHello(): string {
     return 'Dairy Desk API is running!';
   }
 
-  /** Compares the app's version with the latest one and says if an update is needed or forced.
-   */
+  /** Compares the app's version with the latest one and says if an update is needed or forced. */
   checkVersion(
     clientVersion?: string,
     clientBuild?: number,
@@ -206,8 +205,7 @@ export class AppService {
     };
   }
 
-  /** First release APK found on this server's disk, or null.
-   */
+  /** First release APK found on this server's disk, or null. */
   findLocalApkPath(): string | null {
     const candidatePaths = [
       path.resolve(process.cwd(), 'release', 'app-release.apk'),
@@ -234,8 +232,7 @@ export class AppService {
     return null;
   }
 
-  /** Compares "1.2.3" style versions: positive if v1 is newer.
-   */
+  /** Compares "1.2.3" style versions: positive if v1 is newer. */
   private compareVersions(v1: string, v2: string): number {
     const parts1 = v1.split('.').map((p) => parseInt(p, 10) || 0);
     const parts2 = v2.split('.').map((p) => parseInt(p, 10) || 0);
