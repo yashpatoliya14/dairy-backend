@@ -23,10 +23,13 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 }
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
-const DEV = { version: '1.1.32', build: 94, apk: 'DairyDesk_v1.1.32_Dev.apk', size: '69.4 MB' };
+const DEV = { version: '1.1.33', build: 95, apk: 'DairyDesk_v1.1.33_Dev.apk', size: '69.3 MB' };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• If this update does not install: check no entries are waiting to sync, then uninstall Dairy Desk Dev and install it again (this version uses the final Dairy Desk signing key)\n' +
+  '• Extra messages no longer end with the month: unused messages carry over\n' +
+  '• Your plan shows WhatsApp messages used and messages left\n' +
   '• Payment history: Settings > your plan > Payment history shows every plan and message purchase, with the payment ID for support\n' +
           '• Security: entries saved offline stay with your account when someone else signs in on the phone; login data is not copied to phone backups\n' +
           '• Back button asks before closing the app; screens refresh when you come back to the app\n' +
@@ -75,7 +78,7 @@ const DEV_NOTES =
           '• Saving an entry now gives a short vibration and a green tick\n' +
           '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
           '• Future updates download inside the app\n' +
-          '• Release APK: DairyDesk_v1.1.32_Dev.apk';
+          '• Release APK: DairyDesk_v1.1.33_Dev.apk';
 
 @Injectable()
 export class AppService {
