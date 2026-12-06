@@ -184,7 +184,7 @@ export function upgradeQuote(
   };
 }
 
-/** Test-server reset: no plan, nothing used, and a fresh 30-day trial with its messages. */
+/** Test-server reset: no plan, nothing used, and a fresh free trial with its messages. */
 export function resetPlan(d: PlanFields, now = new Date()) {
   d.planTier = null;
   d.planCustomers = null;

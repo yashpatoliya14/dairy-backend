@@ -128,11 +128,7 @@ export function summarizeRevenue(rows: PaymentRow[]) {
   };
 }
 
-/**
- * Plan counts and WhatsApp usage across all dairies.
- * shortcut: "this month" counts messages used since each dairy's last plan purchase, not the calendar
- * month; count from message_logs once every message type is logged there.
- */
+/** Plan counts, and WhatsApp messages sent this month (IST) across all dairies with what they cost us. */
 export function summarizeDairies(
   dairies: PlanFields[],
   now = new Date(),
@@ -144,9 +140,11 @@ export function summarizeDairies(
     expiringSoon = 0,
     messages = 0;
   const week = 7 * 86_400_000;
+  const month = quotaMonthOf(now);
   for (const d of dairies) {
     const p = planSummary(d, now, cat);
-    messages += p.used;
+    // Sent this month (IST); messagesUsed only counts since each dairy's last purchase.
+    if (d.sentMonth === month) messages += d.sentMonthCount ?? 0;
     if (p.status === 'active') {
       paying++;
       if (p.renewsAt && new Date(p.renewsAt).getTime() - now.getTime() <= week)

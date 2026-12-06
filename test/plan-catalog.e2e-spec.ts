@@ -3,9 +3,11 @@ import { Test } from '@nestjs/testing';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { MikroORM } from '@mikro-orm/postgresql';
+import { RequestContext } from '@mikro-orm/core';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PlanCatalogService } from '../src/plans/plan-catalog.service.js';
+import { PlanService } from '../src/distributors/plan.service.js';
 
 /**
  * Plan catalog against a real database: only admins edit it, every edit is validated and audited,
@@ -273,5 +275,32 @@ describe.skipIf(!DB)('plan catalog (admin panel → app)', () => {
       .send({ messages: 200 })
       .expect(400);
     expect(off.body.message).toMatch(/not available/);
+  });
+
+  it('the dashboard counts WhatsApp messages sent this month, less refunds', async () => {
+    const before = (
+      await http().get('/admin/revenue').set(as(adminToken)).expect(200)
+    ).body;
+    const plans = app.get(PlanService);
+    // Outside an HTTP request the service needs its own database context.
+    await RequestContext.create(orm.em, async () => {
+      await plans.consume(dairy.did, 'bill', 3);
+      await plans.refund(dairy.did, 1); // one failed to send
+    });
+    const after = (
+      await http().get('/admin/revenue').set(as(adminToken)).expect(200)
+    ).body;
+    expect(after.messagesThisMonth - before.messagesThisMonth).toBe(2);
+    expect(
+      after.whatsappCostThisMonth - before.whatsappCostThisMonth,
+    ).toBeCloseTo(0.3);
+    const row = (
+      await sql(
+        'SELECT sent_month, sent_month_count, messages_used FROM distributor_plans WHERE did = ?',
+        [dairy.did],
+      )
+    )[0];
+    expect(row).toMatchObject({ sent_month_count: 2, messages_used: 2 });
+    expect(row.sent_month).toMatch(/^\d{4}-\d{2}$/);
   });
 });

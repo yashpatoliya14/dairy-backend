@@ -37,7 +37,7 @@ export interface AdminPlanChange {
   startedAt?: string;
   /** Move the renewal date later by this many days (free days, compensation). */
   extendDays?: number;
-  /** Start a fresh 30-day trial (removes any paid plan). */
+  /** Start a fresh free trial: the catalog's days and messages (removes any paid plan). */
   restartTrial?: boolean;
   note?: string;
 }

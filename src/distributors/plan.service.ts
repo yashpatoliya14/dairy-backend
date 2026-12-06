@@ -2,7 +2,13 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Distributor } from '../entities/distributor.entity.js';
-import { MessageKind, istDayOf, planBlockReason, planSummary } from './plan.js';
+import {
+  MessageKind,
+  istDayOf,
+  planBlockReason,
+  planSummary,
+  quotaMonthOf,
+} from './plan.js';
 
 /** Takes messages off a dairy's balance for each WhatsApp send. */
 @Injectable()
@@ -19,14 +25,16 @@ export class PlanService {
     const reason = planBlockReason(plan, kind, count);
     if (reason) throw new ForbiddenException(reason);
 
-    // Atomic so parallel bulk sends cannot overshoot the balance.
+    // Atomic so parallel bulk sends cannot overshoot the balance. Also counts this month's sends (admin dashboard).
+    const month = quotaMonthOf(new Date());
     const rows = await this.distributors
       .getEntityManager()
       .getConnection()
       .execute(
-        `UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left - ?, messages_used = messages_used + ?
+        `UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left - ?, messages_used = messages_used + ?,
+         sent_month_count = CASE WHEN sent_month = ? THEN sent_month_count ELSE 0 END + ?, sent_month = ?
        WHERE did = ? AND messages_left >= ? RETURNING messages_left`,
-        [count, count, did, count],
+        [count, count, month, count, month, did, count],
       );
     if (!rows.length)
       throw new ForbiddenException(
@@ -75,12 +83,15 @@ export class PlanService {
 
   /** Give back messages that were taken but failed to send. */
   async refund(did: string, count = 1) {
+    const month = quotaMonthOf(new Date());
     await this.distributors
       .getEntityManager()
       .getConnection()
       .execute(
-        'UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left + ?, messages_used = GREATEST(messages_used - ?, 0) WHERE did = ?',
-        [count, count, did],
+        `UPDATE distributor_plans SET updated_at = now(), messages_left = messages_left + ?, messages_used = GREATEST(messages_used - ?, 0),
+         sent_month_count = CASE WHEN sent_month = ? THEN GREATEST(sent_month_count - ?, 0) ELSE sent_month_count END
+         WHERE did = ?`,
+        [count, count, month, count, did],
       );
   }
 }

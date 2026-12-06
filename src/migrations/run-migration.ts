@@ -189,6 +189,9 @@ export async function runMigration() {
     -- What a plan gives and costs, fixed when bought or set by an admin, so plan catalog edits
     -- apply to new purchases and renewals, never to a running plan.
     ALTER TABLE public.distributor_plans ADD COLUMN IF NOT EXISTS terms jsonb;
+    -- WhatsApp messages sent in one month (IST), for the admin dashboard's messages and WhatsApp cost.
+    ALTER TABLE public.distributor_plans ADD COLUMN IF NOT EXISTS sent_month varchar(7);
+    ALTER TABLE public.distributor_plans ADD COLUMN IF NOT EXISTS sent_month_count integer NOT NULL DEFAULT 0;
     -- Plans from before terms were kept: the launch prices they were sold at.
     UPDATE public.distributor_plans SET updated_at = now(), terms = jsonb_build_object(
       'name', CASE tier WHEN 'starter' THEN 'Starter' WHEN 'standard' THEN 'Standard' ELSE 'Custom' END,

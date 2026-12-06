@@ -264,6 +264,9 @@ export interface PlanFields {
   messagesLeft?: number;
   /** Messages sent since the last plan purchase. */
   messagesUsed?: number;
+  /** Month (YYYY-MM, IST) that sentMonthCount counts sent messages for. */
+  sentMonth?: string | null;
+  sentMonthCount?: number;
 }
 
 /** Today's date (YYYY-MM-DD) in India time. */

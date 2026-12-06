@@ -98,7 +98,7 @@ describe('admin revenue', () => {
     ]);
   });
 
-  it('summarizes dairies: paying, trial, expired, expiring this week, messages and WhatsApp cost', () => {
+  it('summarizes dairies: paying, trial, expired, expiring this week, messages sent this month and WhatsApp cost', () => {
     const old = new Date('2026-01-01');
     const s = summarizeDairies(
       [
@@ -106,13 +106,25 @@ describe('admin revenue', () => {
           createdAt: old,
           planTier: 'standard',
           planStartedAt: '2027-03-01T00:00:00Z',
-          messagesUsed: 40,
+          messagesUsed: 400, // since the purchase: not what this month cost
+          sentMonth: '2027-03',
+          sentMonthCount: 40,
         },
         {
           createdAt: old,
           planTier: 'starter',
           planStartedAt: '2027-02-18T00:00:00Z',
           messagesUsed: 10,
+          sentMonth: '2027-03',
+          sentMonthCount: 10,
+        },
+        {
+          createdAt: old,
+          planTier: 'starter',
+          planStartedAt: '2026-01-18T00:00:00Z',
+          messagesUsed: 99,
+          sentMonth: '2027-02', // last month: not counted
+          sentMonthCount: 99,
         },
         { createdAt: new Date('2027-03-10') },
         { createdAt: old },
@@ -120,10 +132,10 @@ describe('admin revenue', () => {
       now,
     );
     expect(s).toMatchObject({
-      dairies: 4,
+      dairies: 5,
       paying: 2,
       trial: 1,
-      expired: 1,
+      expired: 2,
       expiringSoon: 1,
       messagesThisMonth: 50,
       whatsappCostThisMonth: 7.5,

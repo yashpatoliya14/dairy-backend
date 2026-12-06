@@ -67,6 +67,13 @@ export class DistributorPlan {
   @Property({ type: 'integer', fieldName: 'sent_day_count', default: 0 })
   sentDayCount?: number = 0;
 
+  /** Month (YYYY-MM, IST) that [sentMonthCount] counts every WhatsApp message for (admin dashboard). */
+  @Property({ type: 'string', fieldName: 'sent_month', nullable: true })
+  sentMonth?: string | null;
+
+  @Property({ type: 'integer', fieldName: 'sent_month_count', default: 0 })
+  sentMonthCount?: number = 0;
+
   @Property({
     type: 'datetime',
     fieldName: 'created_at',
