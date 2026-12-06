@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { planSummary } from '../distributors/plan.js';
+import {
+  DEFAULT_CATALOG,
+  planSummary,
+  setPlanCatalog,
+  type PlanCatalog,
+} from '../distributors/plan.js';
 import { AdminService } from './admin.service.js';
+
+/** PlanCatalogService stand-in serving `cat`. */
+const catalogService = (cat: PlanCatalog = DEFAULT_CATALOG) => ({
+  get: () => cat,
+  update: vi.fn(async () => cat),
+  history: vi.fn(async () => []),
+});
 
 /** AdminService over one in-memory dairy; `d` is its plan row. Audit rows are captured. */
 function setup(d: any = { createdAt: new Date('2026-01-01') }) {
@@ -15,7 +27,14 @@ function setup(d: any = { createdAt: new Date('2026-01-01') }) {
     findAll: vi.fn(async () => [{ did: 'd1', plan: d }]),
     getEntityManager: () => ({ flush, getConnection: () => ({ execute }) }),
   };
-  return { service: new AdminService(repo as any, {} as any), d, audit, flush };
+  const catalog = catalogService();
+  const payments = { find: vi.fn(async () => []) };
+  const service = new AdminService(
+    repo as any,
+    payments as any,
+    catalog as any,
+  );
+  return { service, d, audit, flush, catalog };
 }
 
 describe('AdminService', () => {
@@ -122,7 +141,11 @@ describe('AdminService', () => {
         },
       },
     ]);
-    const service = new AdminService({} as any, { find } as any);
+    const service = new AdminService(
+      {} as any,
+      { find } as any,
+      catalogService() as any,
+    );
     const res = await service.planPayments({ did: 'd1', from: '2027-03-01' });
     expect((find.mock.calls[0] as any[])[0]).toEqual({
       distributor: { did: 'd1' },
@@ -136,5 +159,100 @@ describe('AdminService', () => {
       dairyName: 'Shree',
       phone: '99',
     });
+  });
+
+  it('a plan set by an admin keeps its terms when the catalog changes later', async () => {
+    const { service, d } = setup();
+    await service.changePlan('a', 'd1', { tier: 'starter', periodMonths: 12 });
+    expect(d.planTerms).toEqual({
+      name: 'Starter',
+      customers: 100,
+      messages: 100,
+      listPrice: 99,
+      periodPrice: 1069,
+    });
+    const dearer = structuredClone(DEFAULT_CATALOG) as PlanCatalog;
+    dearer.plans.starter = {
+      ...dearer.plans.starter,
+      price: 149,
+      customers: 80,
+    };
+    try {
+      setPlanCatalog(dearer);
+      // Running plan: its own price and customers, not the new ones.
+      expect(planSummary(d)).toMatchObject({
+        customers: 100,
+        periodPrice: 1069,
+      });
+    } finally {
+      setPlanCatalog(DEFAULT_CATALOG);
+    }
+  });
+
+  it('switching period keeps the plan and re-prices only the period', async () => {
+    const { service, d } = setup();
+    await service.changePlan('a', 'd1', { tier: 'custom', customers: 300 });
+    await service.changePlan('a', 'd1', { periodMonths: 12 });
+    expect(planSummary(d)).toMatchObject({
+      customers: 300,
+      periodMonths: 12,
+      periodPrice: 3229,
+    });
+    await expect(
+      service.changePlan('a', 'd1', {
+        tier: 'starter',
+        startedAt: 'not a date',
+      }),
+    ).rejects.toThrow(/startedAt/);
+  });
+
+  it('admins can set a plan that is no longer on sale, with the catalog messages', async () => {
+    const off = structuredClone(DEFAULT_CATALOG) as PlanCatalog;
+    off.plans.starter = { ...off.plans.starter, active: false, messages: 150 };
+    const { service, d, catalog } = setup();
+    catalog.get = () => off;
+    await service.changePlan('a', 'd1', { tier: 'starter' });
+    expect(planSummary(d, new Date(), off)).toMatchObject({
+      status: 'active',
+      tier: 'starter',
+      left: 150,
+    });
+  });
+
+  it('restarting the trial gives the catalog trial messages', async () => {
+    const short = structuredClone(DEFAULT_CATALOG) as PlanCatalog;
+    short.trial = { days: 14, customers: 50, messages: 40 };
+    const { service, d, catalog } = setup();
+    catalog.get = () => short;
+    await service.changePlan('a', 'd1', { restartTrial: true });
+    expect(planSummary(d, new Date(), short)).toMatchObject({
+      status: 'trial',
+      left: 40,
+      customers: 50,
+    });
+  });
+
+  it('catalog edits go through the catalog service with the admin and the note', async () => {
+    const { service, catalog } = setup();
+    const res = await service.changeCatalog('admin-9', 'starter', {
+      price: 129,
+      note: 'new price',
+    });
+    expect(catalog.update).toHaveBeenCalledWith(
+      'admin-9',
+      'starter',
+      { price: 129 },
+      'new price',
+    );
+    expect(res).toMatchObject({ success: true });
+  });
+
+  it('plans page: catalog, dairies per plan and change history', async () => {
+    const { service } = setup();
+    await service.changePlan('a', 'd1', { tier: 'standard' });
+    const res = await service.plans();
+    expect(res.catalog.plans.standard.price).toBe(199);
+    expect(res.stats.tiers.standard).toMatchObject({ active: 1, monthly: 1 });
+    expect(res.history).toEqual([]);
   });
 });

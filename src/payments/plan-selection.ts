@@ -1,21 +1,21 @@
 // What a dairy picks in the app, validated and priced on the server (the app's price is never trusted).
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
-  CUSTOM_MIN_CUSTOMERS,
-  CUSTOM_STEP,
   PLAN_MAX_CUSTOMERS,
-  PLAN_PERIODS,
-  PLAN_TIERS,
-  TRIAL_QUOTA,
+  type PlanCatalog,
   type PlanFields,
+  type PlanTerms,
   type PlanTier,
   TIER_PERIODS,
   TOPUP_MAX,
-  TOPUP_MIN,
+  currentPlanCatalog,
   isFixedTier,
-  planPrice,
+  isPlanTier,
   planSummary,
-  tierPrice,
+  pricedTerms,
+  readTerms,
+  termsFor,
+  topupMin,
   topupPrice,
 } from '../distributors/plan.js';
 
@@ -23,47 +23,83 @@ export interface PlanSelection {
   tier: PlanTier;
   periodMonths: number;
   customers: number | null; // custom only: 300, 400, 500...
+  /** Terms quoted when the order was made; the plan is turned on with these once paid. */
+  terms?: PlanTerms;
 }
 
-/** Returns the selection, or a user-facing error message. */
-export function parseSelection(b: any): PlanSelection | string {
+/**
+ * Returns the selection, or a user-facing error message. Only plans the catalog has on sale can
+ * be bought; a dairy can always renew the Custom size it has now, even outside the catalog range.
+ */
+export function parseSelection(
+  b: any,
+  cat: PlanCatalog = currentPlanCatalog(),
+  now?: Pick<PlanFields, 'planTier' | 'planCustomers'>,
+): PlanSelection | string {
   const tier = b?.tier;
   const periodMonths = Number(b?.periodMonths ?? 1);
-  if (tier !== 'custom' && !isFixedTier(tier))
-    return 'tier must be starter, standard or custom';
-  if (!TIER_PERIODS.includes(periodMonths) || !PLAN_PERIODS[periodMonths])
+  if (!isPlanTier(tier)) return 'tier must be starter, standard or custom';
+  if (!TIER_PERIODS.includes(periodMonths))
     return 'periodMonths must be 1 or 12';
+  const plan = cat.plans[tier];
+  if (!plan.active)
+    return `The ${plan.name} plan is not offered any more. Please choose another plan.`;
+  if (periodMonths === 12 && !cat.yearly.active)
+    return 'Yearly plans are not offered right now. Please choose monthly.';
   if (isFixedTier(tier)) return { tier, periodMonths, customers: null };
+  const c = cat.plans.custom;
   const n = b?.customers;
+  const renewal =
+    now?.planTier === 'custom' &&
+    now.planCustomers === n &&
+    Number.isInteger(n) &&
+    n <= PLAN_MAX_CUSTOMERS;
+  if (renewal) return { tier, periodMonths, customers: n };
   if (
     !Number.isInteger(n) ||
-    n < CUSTOM_MIN_CUSTOMERS ||
-    n > PLAN_MAX_CUSTOMERS ||
-    n % CUSTOM_STEP !== 0
+    n < c.minCustomers ||
+    (n - c.minCustomers) % c.step !== 0
   )
-    return `Custom plans are for ${CUSTOM_MIN_CUSTOMERS}, ${CUSTOM_MIN_CUSTOMERS + CUSTOM_STEP}, ${CUSTOM_MIN_CUSTOMERS + 2 * CUSTOM_STEP}... customers (steps of ${CUSTOM_STEP}).`;
+    return `Custom plans are for ${c.minCustomers}, ${c.minCustomers + c.step}, ${c.minCustomers + 2 * c.step}... customers (steps of ${c.step}).`;
+  if (n > c.maxCustomers)
+    return `Custom plans go up to ${c.maxCustomers} customers. Please contact us for a bigger plan.`;
   return { tier, periodMonths, customers: n };
 }
 
-/** Extra messages (they never expire): a whole number of messages, at least TOPUP_MIN. */
-export function parseTopup(b: any): number | string {
+/** Extra messages (they never expire): a whole number of messages, at least the smallest pack. */
+export function parseTopup(
+  b: any,
+  cat: PlanCatalog = currentPlanCatalog(),
+): number | string {
+  if (!cat.topup.active) return 'Extra messages are not available right now.';
   const n = b?.messages;
-  if (!Number.isInteger(n) || n < TOPUP_MIN || n > TOPUP_MAX)
-    return `messages must be a whole number from ${TOPUP_MIN} to ${TOPUP_MAX}`;
+  const min = topupMin(cat);
+  if (!Number.isInteger(n) || n < min || n > TOPUP_MAX)
+    return `messages must be a whole number from ${min} to ${TOPUP_MAX}`;
   return n;
 }
 
 /** Price of a message top-up. */
-export const quoteTopup = (messages: number) => ({
+export const quoteTopup = (
+  messages: number,
+  cat: PlanCatalog = currentPlanCatalog(),
+) => ({
   messages,
-  price: topupPrice(messages),
+  price: topupPrice(messages, cat),
 });
 
+/** The terms stored with a selection, or the catalog's terms for it now. */
+export const selectionTerms = (
+  s: PlanSelection,
+  cat: PlanCatalog = currentPlanCatalog(),
+) => readTerms(s.terms) ?? termsFor(s.tier, s.customers, s.periodMonths, cat);
+
 /** Price of a plan selection. */
-export function quoteSelection(s: PlanSelection) {
-  return isFixedTier(s.tier)
-    ? tierPrice(s.tier, s.periodMonths)
-    : planPrice(s.customers!, s.periodMonths);
+export function quoteSelection(
+  s: PlanSelection,
+  cat: PlanCatalog = currentPlanCatalog(),
+) {
+  return pricedTerms(selectionTerms(s, cat), s.periodMonths, cat);
 }
 
 const TIER_RANK: Record<PlanTier, number> = {
@@ -120,8 +156,9 @@ export function upgradeCredit(d: PlanFields, now = new Date()): number {
 /** The active plan's messages for the unused share of its period: refunded by the upgrade credit. */
 export function unusedPlanMessages(d: PlanFields, now = new Date()): number {
   const share = periodShareLeft(d, now);
-  if (!share || !d.planCustomers) return 0;
-  return Math.floor(d.planCustomers * (d.planPeriodMonths || 1) * share);
+  const monthly = readTerms(d.planTerms)?.messages ?? d.planCustomers;
+  if (!share || !monthly) return 0;
+  return Math.floor(monthly * (d.planPeriodMonths || 1) * share);
 }
 
 /** What `s` costs this distributor now: the price, the credit for the current plan, and what to pay. */
@@ -129,8 +166,9 @@ export function upgradeQuote(
   d: PlanFields,
   s: PlanSelection,
   now = new Date(),
+  cat: PlanCatalog = currentPlanCatalog(),
 ) {
-  const q = quoteSelection(s);
+  const q = quoteSelection(s, cat);
   const blocked = downgradeReason(d, s, now);
   const credit = blocked ? 0 : Math.min(upgradeCredit(d, now), q.periodPrice);
   const payNow = Math.round((q.periodPrice - credit) * 100) / 100;
@@ -150,9 +188,10 @@ export function upgradeQuote(
 export function resetPlan(d: PlanFields, now = new Date()) {
   d.planTier = null;
   d.planCustomers = null;
+  d.planTerms = null;
   d.planStartedAt = null;
   d.planPeriodMonths = 1;
-  d.messagesLeft = TRIAL_QUOTA;
+  d.messagesLeft = currentPlanCatalog().trial.messages;
   d.messagesUsed = 0;
   d.trialStartedAt = now;
 }
@@ -162,9 +201,9 @@ export function applyTopup(d: PlanFields, messages: number) {
   d.messagesLeft = (d.messagesLeft ?? 0) + messages;
 }
 
-/** Messages a plan gives: 1 per customer per month of the period. */
+/** Messages a plan gives: its messages a month times the months of the period. */
 export const selectionMessages = (s: PlanSelection) =>
-  selectionCustomers(s) * s.periodMonths;
+  selectionTerms(s).messages * s.periodMonths;
 
 /** Adds a plan's messages to the balance (unused ones carry over) and starts counting use afresh. */
 export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
@@ -188,11 +227,13 @@ export function applySelection(
     0,
     (d.messagesLeft ?? 0) - unusedPlanMessages(d, now),
   );
+  const terms = selectionTerms(s);
   d.planTier = s.tier;
-  d.planCustomers = selectionCustomers(s);
+  d.planCustomers = terms.customers;
+  d.planTerms = terms;
   d.planPeriodMonths = s.periodMonths;
   d.planStartedAt = start;
-  grantPlanMessages(d, s);
+  grantPlanMessages(d, { ...s, terms });
 }
 
 /** Hex HMAC-SHA256 of `payload` with `secret`, compared in constant time. */
@@ -217,5 +258,7 @@ export const signatureValid = (
 ) => hmacValid(`${orderId}|${paymentId}`, signature, secret);
 
 /** Customers a selection allows. */
-export const selectionCustomers = (s: PlanSelection) =>
-  isFixedTier(s.tier) ? PLAN_TIERS[s.tier].customers : s.customers!;
+export const selectionCustomers = (
+  s: PlanSelection,
+  cat: PlanCatalog = currentPlanCatalog(),
+) => selectionTerms(s, cat).customers;

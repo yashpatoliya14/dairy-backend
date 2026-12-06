@@ -10,19 +10,19 @@ import { Distributor } from '../entities/distributor.entity.js';
 import { PlanPayment } from '../entities/plan-payment.entity.js';
 import {
   PLAN_PERIODS,
-  TRIAL_QUOTA,
   isFixedTier,
   isPlanCustomers,
+  periodPriceOf,
   planSummary,
+  readTerms,
+  termsFor,
   type PlanFields,
 } from '../distributors/plan.js';
-import {
-  applyTopup,
-  grantPlanMessages,
-  selectionCustomers,
-} from '../payments/plan-selection.js';
+import { applyTopup, grantPlanMessages } from '../payments/plan-selection.js';
+import { PlanCatalogService } from '../plans/plan-catalog.service.js';
 import {
   describePayment,
+  planStats,
   summarizeDairies,
   summarizeRevenue,
 } from './admin-billing.js';
@@ -54,6 +54,7 @@ export interface AdminQuotaChange {
 const PLAN_FIELDS = (d: PlanFields) => ({
   planTier: d.planTier ?? null,
   planCustomers: d.planCustomers ?? null,
+  planPrice: readTerms(d.planTerms)?.periodPrice ?? null,
   planPeriodMonths: d.planPeriodMonths ?? 1,
   planStartedAt: d.planStartedAt ?? null,
   trialStartedAt: d.trialStartedAt ?? null,
@@ -78,6 +79,7 @@ export class AdminService {
     private readonly distributors: EntityRepository<Distributor>,
     @InjectRepository(PlanPayment)
     private readonly payments: EntityRepository<PlanPayment>,
+    private readonly catalog: PlanCatalogService,
   ) {}
 
   /** Raw SQL connection for admin_audit (no entity: insert-only). */
@@ -184,19 +186,25 @@ export class AdminService {
   /** Sets a dairy's tier, period or trial, and records it in the audit log. */
   async changePlan(adminUid: string, did: string, body: AdminPlanChange) {
     const d = (await this.dairy(did)).plan!;
+    const cat = this.catalog.get();
     const before = PLAN_FIELDS(d);
+    const startedAt = body.startedAt ? new Date(body.startedAt) : null;
+    if (startedAt && Number.isNaN(startedAt.getTime()))
+      throw new BadRequestException('startedAt must be a date');
     if (body.restartTrial) {
       d.planTier = null;
       d.planCustomers = null;
+      d.planTerms = null;
       d.planStartedAt = null;
       d.trialStartedAt = new Date();
-      d.messagesLeft = TRIAL_QUOTA;
+      d.messagesLeft = cat.trial.messages;
       d.messagesUsed = 0;
     }
     if (body.tier !== undefined) {
       if (body.tier === null) {
         d.planTier = null;
         d.planCustomers = null;
+        d.planTerms = null;
         d.planStartedAt = null;
       } else {
         if (body.tier !== 'custom' && !isFixedTier(body.tier))
@@ -210,30 +218,34 @@ export class AdminService {
         const months = Number(body.periodMonths ?? d.planPeriodMonths ?? 1);
         if (!PLAN_PERIODS[months])
           throw new BadRequestException('periodMonths must be 1 or 12');
+        // Admins may set any plan, also one no longer on sale; it gets today's catalog terms.
+        const terms = termsFor(body.tier, body.customers, months, cat);
         const selection = {
           tier: body.tier,
           periodMonths: months,
           customers: body.customers ?? null,
+          terms,
         };
         d.planTier = body.tier;
-        d.planCustomers = selectionCustomers(selection);
+        d.planCustomers = terms.customers;
+        d.planTerms = terms;
         d.planPeriodMonths = months;
-        d.planStartedAt = body.startedAt
-          ? new Date(body.startedAt)
-          : new Date();
+        d.planStartedAt = startedAt ?? new Date();
         grantPlanMessages(d, selection);
       }
     } else if (body.periodMonths !== undefined) {
       if (!PLAN_PERIODS[body.periodMonths])
         throw new BadRequestException('periodMonths must be 1 or 12');
       d.planPeriodMonths = body.periodMonths;
+      // Same plan, other period: only the period price follows.
+      const terms = readTerms(d.planTerms);
+      if (terms)
+        d.planTerms = {
+          ...terms,
+          periodPrice: periodPriceOf(terms.listPrice, body.periodMonths, cat),
+        };
     }
-    if (body.startedAt && body.tier === undefined) {
-      const at = new Date(body.startedAt);
-      if (Number.isNaN(at.getTime()))
-        throw new BadRequestException('startedAt must be a date');
-      d.planStartedAt = at;
-    }
+    if (startedAt && body.tier === undefined) d.planStartedAt = startedAt;
     if (body.extendDays) {
       const days = Number(body.extendDays);
       if (!Number.isInteger(days) || days < 1 || days > 3650)
@@ -268,6 +280,36 @@ export class AdminService {
     await this.distributors.getEntityManager().flush();
     await this.audit(adminUid, did, 'quota', before, PLAN_FIELDS(d), body.note);
     return { success: true, plan: planSummary(d) };
+  }
+
+  /** The plan catalog (also our costs), how each plan is doing, and the latest catalog changes. */
+  async plans() {
+    const dairies = await this.distributors.findAll();
+    const paid = await this.payments.find({ status: 'paid' });
+    return {
+      catalog: this.catalog.get(),
+      stats: planStats(
+        dairies.map((d) => d.plan!),
+        paid,
+      ),
+      history: await this.catalog.history(),
+    };
+  }
+
+  /** Edits one part of the catalog (a plan, yearly, extra messages, trial or costs); audited. */
+  async changeCatalog(
+    adminUid: string,
+    section: string,
+    body: Record<string, unknown>,
+  ) {
+    const { note, ...patch } = body ?? {};
+    const catalog = await this.catalog.update(
+      adminUid,
+      section,
+      patch,
+      typeof note === 'string' ? note : undefined,
+    );
+    return { success: true, catalog };
   }
 
   /** Writes one admin action (before / after snapshot) to admin_audit. */

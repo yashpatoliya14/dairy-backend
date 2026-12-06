@@ -22,6 +22,7 @@ import { UsersModule } from './users/users.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { PlansModule } from './plans/plans.module.js';
 
 /** Root module: config, database and every feature module. */
 @Module({
@@ -51,6 +52,7 @@ import { PaymentsModule } from './payments/payments.module.js';
         },
       }),
     }),
+    PlansModule,
     UsersModule,
     AuthModule,
     DistributorsModule,

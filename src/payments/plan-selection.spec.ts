@@ -1,8 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_CATALOG,
   planBlockReason,
   planSummary,
+  termsFor,
+  type PlanCatalog,
   type PlanFields,
 } from '../distributors/plan.js';
 import {
@@ -299,5 +302,114 @@ describe('hmacValid', () => {
     const sig = createHmac('sha256', 'wh').update(body).digest('hex');
     expect(hmacValid(body, sig, 'wh')).toBe(true);
     expect(hmacValid(body, sig, 'other')).toBe(false);
+  });
+});
+
+describe('plan catalog rules for buying', () => {
+  const edit = (f: (c: PlanCatalog) => void) => {
+    const c = structuredClone(DEFAULT_CATALOG) as PlanCatalog;
+    f(c);
+    return c;
+  };
+
+  it('a plan that is not on sale cannot be bought or renewed', () => {
+    const cat = edit((c) => (c.plans.starter.active = false));
+    expect(parseSelection({ tier: 'starter' }, cat)).toMatch(/not offered/);
+    expect(parseSelection({ tier: 'standard' }, cat)).toMatchObject({
+      tier: 'standard',
+    });
+  });
+
+  it('yearly can be switched off', () => {
+    const cat = edit((c) => (c.yearly.active = false));
+    expect(parseSelection({ tier: 'standard', periodMonths: 12 }, cat)).toMatch(
+      /Yearly plans are not offered/,
+    );
+    expect(
+      parseSelection({ tier: 'standard', periodMonths: 1 }, cat),
+    ).toMatchObject({ periodMonths: 1 });
+  });
+
+  it('Custom sizes follow the catalog; the size a dairy has now can always be renewed', () => {
+    const cat = edit((c) =>
+      Object.assign(c.plans.custom, {
+        minCustomers: 250,
+        step: 50,
+        maxCustomers: 1000,
+      }),
+    );
+    expect(
+      parseSelection({ tier: 'custom', customers: 300 }, cat),
+    ).toMatchObject({ customers: 300 });
+    expect(parseSelection({ tier: 'custom', customers: 275 }, cat)).toMatch(
+      /250, 300, 350/,
+    );
+    expect(parseSelection({ tier: 'custom', customers: 1050 }, cat)).toMatch(
+      /up to 1000/,
+    );
+    // Set by an admin at 1234 customers: renewing that size is fine, other odd sizes are not.
+    const mine = { planTier: 'custom', planCustomers: 1234 };
+    expect(
+      parseSelection({ tier: 'custom', customers: 1234 }, cat, mine),
+    ).toMatchObject({ customers: 1234 });
+    expect(
+      parseSelection({ tier: 'custom', customers: 1235 }, cat, mine),
+    ).toMatch(/steps of 50/);
+  });
+
+  it('extra messages: off switch, the smallest pack is the minimum, price per message', () => {
+    expect(
+      parseTopup(
+        { messages: 500 },
+        edit((c) => (c.topup.active = false)),
+      ),
+    ).toMatch(/not available/);
+    const cat = edit((c) =>
+      Object.assign(c.topup, { packs: [200, 1000], pricePerMessage: 0.3 }),
+    );
+    expect(parseTopup({ messages: 100 }, cat)).toMatch(/from 200/);
+    expect(parseTopup({ messages: 200 }, cat)).toBe(200);
+    expect(quoteTopup(1000, cat)).toEqual({ messages: 1000, price: 300 });
+  });
+
+  it('a paid order turns on the terms it was quoted, even if the catalog changed before payment', () => {
+    const quoted = termsFor('standard', null, 12); // ₹199, 200 customers, 200 messages a month
+    const d: PlanFields = { createdAt: old, messagesLeft: 0 };
+    const later = edit((c) =>
+      Object.assign(c.plans.standard, {
+        price: 249,
+        messages: 150,
+        customers: 180,
+      }),
+    );
+    const s = {
+      tier: 'standard' as const,
+      periodMonths: 12,
+      customers: null,
+      terms: quoted,
+    };
+    applySelection(d, s, now);
+    expect(d.planCustomers).toBe(200);
+    expect(planSummary(d, now, later)).toMatchObject({
+      left: 2400,
+      customers: 200,
+      periodPrice: 2149,
+    });
+  });
+
+  it('plan messages follow the catalog messages, not the customer count', () => {
+    const d: PlanFields = { createdAt: old, messagesLeft: 10 };
+    const cat = edit((c) => (c.plans.starter.messages = 150));
+    applySelection(
+      d,
+      {
+        tier: 'starter',
+        periodMonths: 1,
+        customers: null,
+        terms: termsFor('starter', null, 1, cat),
+      },
+      now,
+    );
+    expect(d.messagesLeft).toBe(160);
   });
 });

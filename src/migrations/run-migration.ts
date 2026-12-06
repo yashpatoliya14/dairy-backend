@@ -1,6 +1,7 @@
 import 'dotenv/config';
 // @ts-ignore
 import pg from 'pg';
+import { DEFAULT_CATALOG } from '../distributors/plan.js';
 
 /** Idempotent schema changes; runs on every startup. */
 export async function runMigration() {
@@ -185,6 +186,41 @@ export async function runMigration() {
         AND COALESCE(d.trial_started_at, GREATEST(d.created_at, '2026-11-29T00:00:00+05:30'::timestamptz)) + interval '30 days' > now()) AS active) q
     ON CONFLICT (did) DO NOTHING;
 
+    -- What a plan gives and costs, fixed when bought or set by an admin, so plan catalog edits
+    -- apply to new purchases and renewals, never to a running plan.
+    ALTER TABLE public.distributor_plans ADD COLUMN IF NOT EXISTS terms jsonb;
+    -- Plans from before terms were kept: the launch prices they were sold at.
+    UPDATE public.distributor_plans SET updated_at = now(), terms = jsonb_build_object(
+      'name', CASE tier WHEN 'starter' THEN 'Starter' WHEN 'standard' THEN 'Standard' ELSE 'Custom' END,
+      'customers', CASE tier WHEN 'starter' THEN 100 WHEN 'standard' THEN 200 ELSE customers END,
+      'messages', CASE tier WHEN 'starter' THEN 100 WHEN 'standard' THEN 200 ELSE customers END,
+      'listPrice', CASE tier WHEN 'starter' THEN 99 WHEN 'standard' THEN 199 ELSE GREATEST(1, customers - 1) END,
+      'periodPrice', ROUND(
+        (CASE tier WHEN 'starter' THEN 99 WHEN 'standard' THEN 199 ELSE GREATEST(1, customers - 1) END)
+        * period_months * (CASE WHEN period_months = 12 THEN 0.9 ELSE 1 END)))
+    WHERE terms IS NULL AND (tier IN ('starter', 'standard') OR customers IS NOT NULL);
+
+    -- Plans on sale (prices, limits, on/off), yearly discount, extra messages and free trial: one row,
+    -- edited in the admin panel and seeded below with the launch catalog.
+    CREATE TABLE IF NOT EXISTS public.plan_catalog (
+      id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      config jsonb NOT NULL,
+      updated_by uuid,
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    -- Every admin change to the plan catalog: who, which part, before and after (insert-only)
+    CREATE TABLE IF NOT EXISTS public.plan_catalog_audit (
+      id bigserial PRIMARY KEY,
+      admin_uid uuid NOT NULL,
+      section varchar(16) NOT NULL,
+      before jsonb,
+      after jsonb,
+      note text,
+      created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_plan_catalog_audit_created ON public.plan_catalog_audit (created_at DESC);
+
     -- Razorpay orders for plan purchases; 'selection' is applied to the distributor once paid.
     CREATE TABLE IF NOT EXISTS public.plan_payments (
       order_id varchar(64) PRIMARY KEY,
@@ -219,6 +255,12 @@ export async function runMigration() {
     SET role = 'admin' 
     WHERE LOWER(email) IN ('hareshsambad426@gmail.com', 'yashpatoliya14@gmail.com');
   `);
+
+  // Launch plan catalog, only when there is none yet (admins edit it in the admin panel).
+  await client.query(
+    'INSERT INTO public.plan_catalog (id, config) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
+    [JSON.stringify(DEFAULT_CATALOG)],
+  );
 
   console.log('Migration completed successfully.');
   await client.end();

@@ -14,7 +14,7 @@ import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
 import { DistributorPlan } from '../entities/distributor-plan.entity.js';
-import { TRIAL_QUOTA } from '../distributors/plan.js';
+import { currentPlanCatalog } from '../distributors/plan.js';
 import { User, UserRole } from '../entities/user.entity.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
@@ -162,7 +162,7 @@ export class AuthService {
       pid: randomUUID(),
       distributor,
       trialStartedAt: new Date(),
-      messagesLeft: TRIAL_QUOTA,
+      messagesLeft: currentPlanCatalog().trial.messages,
       messagesUsed: 0,
     });
     const code = this.createCode();

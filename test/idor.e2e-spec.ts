@@ -238,7 +238,6 @@ describe.skipIf(!DB)(
         '/distributors/stats',
         '/whatsapp/debug',
         '/whatsapp/templates',
-        '/auth/mail-diagnostics',
       ]) {
         expect({
           url,

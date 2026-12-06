@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describePayment,
   paymentStatus,
+  planStats,
   summarizeDairies,
   summarizeRevenue,
   type PaymentRow,
@@ -126,6 +127,91 @@ describe('admin revenue', () => {
       expiringSoon: 1,
       messagesThisMonth: 50,
       whatsappCostThisMonth: 7.5,
+    });
+  });
+});
+
+describe('plans page stats', () => {
+  it('labels a purchase with the terms it was sold with (renamed plan, other size)', () => {
+    const terms = {
+      name: 'Basic',
+      customers: 120,
+      messages: 150,
+      listPrice: 129,
+      periodPrice: 129,
+    };
+    const d = describePayment(
+      row({
+        amount: 12900,
+        selection: { tier: 'starter', periodMonths: 1, customers: null, terms },
+      }),
+      now,
+    );
+    expect(d).toMatchObject({
+      tier: 'starter',
+      customers: 120,
+      label: 'Basic · Monthly · 120 customers',
+    });
+  });
+
+  it('counts dairies per plan (monthly / yearly / lapsed), trials, and revenue per plan and for extra messages', () => {
+    const active = (tier: string, months: number) => ({
+      createdAt: '2026-01-01',
+      planTier: tier,
+      planCustomers: tier === 'custom' ? 300 : undefined,
+      planPeriodMonths: months,
+      planStartedAt: '2027-03-10T00:00:00Z',
+    });
+    const dairies = [
+      active('starter', 1),
+      active('starter', 12),
+      active('custom', 1),
+      {
+        createdAt: '2026-01-01',
+        planTier: 'standard',
+        planStartedAt: '2026-12-01T00:00:00Z',
+      }, // lapsed
+      { createdAt: '2027-03-10' }, // trial
+    ];
+    const rows = [
+      row({ amount: 9900, selection: { tier: 'starter', periodMonths: 1 } }),
+      row({
+        amount: 106900,
+        selection: { tier: 'starter', periodMonths: 12 },
+        paidAt: new Date('2027-02-01T10:00:00Z'),
+      }),
+      row({ amount: 12500, selection: { topup: 500 } }),
+      row({
+        amount: 2500,
+        selection: { topup: 100 },
+        paidAt: new Date('2027-01-05T10:00:00Z'),
+      }),
+      row({ amount: 19900, status: 'created', paidAt: null }), // not paid: not counted
+    ];
+    const s = planStats(dairies, rows, now);
+    expect(s.tiers.starter).toMatchObject({
+      active: 2,
+      monthly: 1,
+      yearly: 1,
+      purchases: 2,
+      revenue: 1168,
+      revenueThisMonth: 99,
+    });
+    expect(s.tiers.standard).toMatchObject({
+      active: 0,
+      lapsed: 1,
+      purchases: 0,
+      revenue: 0,
+    });
+    expect(s.tiers.custom).toMatchObject({ active: 1 });
+    expect(s.trial).toBe(1);
+    expect(s.topup).toMatchObject({
+      purchases: 2,
+      messages: 600,
+      revenue: 150,
+      purchasesThisMonth: 1,
+      messagesThisMonth: 500,
+      revenueThisMonth: 125,
     });
   });
 });

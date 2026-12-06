@@ -6,7 +6,7 @@ import {
 } from '@mikro-orm/decorators/legacy';
 import type { Rel } from '@mikro-orm/core';
 import { Distributor } from './distributor.entity.js';
-import type { PlanTier } from '../distributors/plan.js';
+import type { PlanTerms, PlanTier } from '../distributors/plan.js';
 
 /**
  * A distributor's subscription: plan, trial and message balance. One row per distributor,
@@ -33,6 +33,10 @@ export class DistributorPlan {
   @Property({ type: 'integer', fieldName: 'customers', nullable: true })
   planCustomers?: number | null;
 
+  /** What the plan gives and costs, fixed when bought or set by an admin (catalog edits never change it). */
+  @Property({ type: 'json', fieldName: 'terms', nullable: true })
+  planTerms?: PlanTerms | null;
+
   /** 1 (monthly) or 12 (yearly). */
   @Property({ type: 'integer', fieldName: 'period_months', default: 1 })
   planPeriodMonths?: number = 1;
@@ -41,7 +45,7 @@ export class DistributorPlan {
   @Property({ type: 'datetime', fieldName: 'started_at', nullable: true })
   planStartedAt?: Date | null;
 
-  /** Start of the 30-day free trial: signup, or a test reset. */
+  /** Start of the free trial: signup, or a test reset. */
   @Property({ type: 'datetime', fieldName: 'trial_started_at', nullable: true })
   trialStartedAt?: Date | null;
 

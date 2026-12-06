@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_CATALOG,
   istDayOf,
   planBlockReason,
   planPrice,
   planSummary,
   quotaMonthOf,
+  termsFor,
   tierPrice,
   topupPrice,
+  type PlanCatalog,
 } from './plan.js';
+
+/** The launch catalog with some changes. */
+const edited = (f: (c: PlanCatalog) => void) => {
+  const c = structuredClone(DEFAULT_CATALOG) as PlanCatalog;
+  f(c);
+  return c;
+};
 
 const now = new Date('2027-03-01T10:00:00Z');
 const old = new Date('2026-01-01T00:00:00Z');
@@ -160,5 +170,107 @@ describe('istDayOf', () => {
   it('rolls to the next day at midnight India time', () => {
     expect(istDayOf(new Date('2026-12-02T18:29:00Z'))).toBe('2026-12-02');
     expect(istDayOf(new Date('2026-12-02T18:30:00Z'))).toBe('2026-12-03');
+  });
+});
+
+describe('plan with an edited catalog', () => {
+  const now = new Date('2027-03-01T10:00:00Z');
+  const old = new Date('2026-01-01T00:00:00Z');
+  const cat = edited((c) => {
+    c.plans.starter.price = 149;
+    c.plans.starter.messages = 150;
+    c.plans.custom.pricePerCustomer = 2;
+    c.plans.custom.messagesPerCustomer = 2;
+    c.yearly.discountPercent = 20;
+    c.topup.pricePerMessage = 0.3;
+    c.trial = { days: 14, customers: 50, messages: 60 };
+  });
+
+  it('prices, messages a month, yearly discount and extra messages follow the catalog', () => {
+    expect(tierPrice('starter', 1, cat)).toMatchObject({
+      price: 149,
+      quota: 150,
+      periodPrice: 149,
+    });
+    expect(tierPrice('starter', 12, cat).periodPrice).toBe(1430); // 149 x 12 - 20%
+    expect(planPrice(300, 1, cat)).toMatchObject({ price: 599, quota: 600 }); // 300 x ₹2 - ₹1
+    expect(topupPrice(100, cat)).toBe(30);
+  });
+
+  it('a running plan keeps what it was bought with; once it lapses it is priced from the catalog', () => {
+    const bought = {
+      createdAt: old,
+      planTier: 'starter',
+      planCustomers: 100,
+      planTerms: termsFor('starter', null, 1), // launch: ₹99, 100 customers and messages
+      planStartedAt: '2027-02-20T00:00:00Z',
+      messagesLeft: 40,
+    };
+    expect(planSummary(bought, now, cat)).toMatchObject({
+      status: 'active',
+      price: 99,
+      customers: 100,
+      planMessages: 100,
+      name: 'Starter',
+      left: 40,
+    });
+    const lapsed = { ...bought, planStartedAt: '2027-01-01T00:00:00Z' };
+    expect(planSummary(lapsed, now, cat)).toMatchObject({
+      status: 'expired',
+      left: 0,
+      price: 149,
+    });
+  });
+
+  it('plans set before terms were kept use the catalog', () => {
+    const legacy = {
+      createdAt: old,
+      planTier: 'starter',
+      planStartedAt: '2027-02-20T00:00:00Z',
+    };
+    expect(planSummary(legacy, now, cat)).toMatchObject({
+      status: 'active',
+      price: 149,
+      planMessages: 150,
+    });
+  });
+
+  it('the free trial follows the catalog: days and customers', () => {
+    const fresh = { createdAt: new Date('2027-02-20'), messagesLeft: 60 };
+    expect(planSummary(fresh, now, cat)).toMatchObject({
+      status: 'trial',
+      customers: 50,
+      planMessages: 60,
+      left: 60,
+      trialDays: 14,
+    });
+    const ended = planSummary({ createdAt: new Date('2027-02-10') }, now, cat);
+    expect(ended.status).toBe('expired');
+    expect(planBlockReason(ended, 'bill', 1)).toMatch(/free trial has ended/);
+  });
+
+  it('stored terms may come back from the database as text', () => {
+    const d = {
+      createdAt: old,
+      planTier: 'custom',
+      planCustomers: 300,
+      planTerms: JSON.stringify({
+        name: 'Custom',
+        customers: 300,
+        messages: 900,
+        listPrice: 299,
+        periodPrice: 299,
+      }),
+      planStartedAt: '2027-02-20T00:00:00Z',
+    };
+    expect(planSummary(d, now, cat)).toMatchObject({
+      planMessages: 900,
+      customers: 300,
+      price: 299,
+    });
+    expect(planSummary({ ...d, planTerms: '{bad' }, now, cat)).toMatchObject({
+      planMessages: 600,
+      price: 599,
+    });
   });
 });

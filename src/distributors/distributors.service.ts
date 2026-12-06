@@ -16,6 +16,7 @@ import {
   PLAN_PERIODS,
   isPlanCustomers,
   planSummary,
+  termsFor,
 } from './plan.js';
 import { grantPlanMessages } from '../payments/plan-selection.js';
 
@@ -629,6 +630,8 @@ export class DistributorsService {
     plan.planPeriodMonths = periodMonths;
     plan.planCustomers = customers;
     plan.planTier = customers === null ? null : 'custom';
+    plan.planTerms =
+      customers === null ? null : termsFor('custom', customers, periodMonths);
     await this.distributors.getEntityManager().flush();
     return { success: true, did, plan: planSummary(plan) };
   }

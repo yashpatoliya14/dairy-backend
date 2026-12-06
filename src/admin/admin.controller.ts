@@ -56,6 +56,22 @@ export class AdminController {
     });
   }
 
+  /** GET /admin/plans: the plan catalog, dairies and revenue per plan, and its change history. */
+  @Get('plans')
+  plans() {
+    return this.admin.plans();
+  }
+
+  /** PATCH /admin/plans/:section: edit one part of the catalog (starter, standard, custom, yearly, topup, trial, costs); audited. */
+  @Patch('plans/:section')
+  changeCatalog(
+    @Req() req: AdminRequest,
+    @Param('section') section: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.admin.changeCatalog(req.user.sub, section, body ?? {});
+  }
+
   /** GET /admin/distributors/:did/plan: one dairy's plan and message balance. */
   @Get('distributors/:did/plan')
   dairyPlan(@Param('did', DID) did: string) {

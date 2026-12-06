@@ -15,6 +15,7 @@ import { LockMode } from '@mikro-orm/core';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { Customer } from '../entities/customer.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
+import type { DistributorPlan } from '../entities/distributor-plan.entity.js';
 import {
   PlanPayment,
   type PaymentSelection,
@@ -30,7 +31,7 @@ import {
   quoteTopup,
   hmacValid,
   parseSelection,
-  selectionCustomers,
+  selectionTerms,
   upgradeQuote,
   signatureValid,
 } from './plan-selection.js';
@@ -52,27 +53,29 @@ export class PaymentsService {
 
   /** Price for this user: an active plan's unused value is credited, and downgrades are blocked. */
   async quote(userId: string, body: unknown) {
-    const s = this.selection(body);
     const d = await this.distributorFor(userId);
+    const s = this.selection(body, d.plan!);
     return { selection: s, ...upgradeQuote(d.plan!, s) };
   }
 
   /** Prices the selection on the server and creates a Razorpay order. */
   async createOrder(userId: string, body: unknown) {
-    const s = this.selection(body);
-    const { keyId, keySecret } = this.keys();
     const d = await this.distributorFor(userId);
+    const s = this.selection(body, d.plan!);
+    const { keyId, keySecret } = this.keys();
     const q = upgradeQuote(d.plan!, s);
     if (q.blocked) throw new BadRequestException(q.blocked);
     const amount = Math.round(q.payNow * 100); // paise, after the current plan's credit
     if (!Number.isInteger(amount) || amount < 100)
       throw new BadRequestException('Amount must be at least ₹1');
+    // These terms are the ones turned on once paid, even if the catalog changes meanwhile.
+    const terms = selectionTerms(s);
     const n = await this.payments
       .getEntityManager()
       .count(Customer, { distributor: d, isActive: true });
-    if (n > selectionCustomers(s))
+    if (n > terms.customers)
       throw new BadRequestException(
-        `You have ${n} customers but this plan allows ${selectionCustomers(s)}. Choose a bigger plan.`,
+        `You have ${n} customers but this plan allows ${terms.customers}. Choose a bigger plan.`,
       );
 
     const receipt = `plan_${Date.now()}`;
@@ -87,7 +90,7 @@ export class PaymentsService {
         credit: String(q.credit),
       },
     });
-    await this.saveOrder(order.id, d, amount, s);
+    await this.saveOrder(order.id, d, amount, { ...s, terms });
     return {
       order_id: order.id,
       amount,
@@ -98,7 +101,7 @@ export class PaymentsService {
     };
   }
 
-  /** Razorpay order for extra messages this month (₹0.25 each), on an active plan or trial. */
+  /** Razorpay order for extra messages (catalog price per message), on an active plan or trial. */
   async createTopupOrder(userId: string, body: unknown) {
     const messages = parseTopup(body);
     if (typeof messages === 'string') throw new BadRequestException(messages);
@@ -110,6 +113,8 @@ export class PaymentsService {
       );
     const { price } = quoteTopup(messages);
     const amount = Math.round(price * 100); // paise
+    if (amount < 100)
+      throw new BadRequestException('Amount must be at least ₹1');
     const receipt = `topup_${Date.now()}`;
     const order = await this.razorpayOrder(keyId, keySecret, {
       amount,
@@ -270,9 +275,9 @@ export class PaymentsService {
     });
   }
 
-  /** Parses a plan selection or throws 400. */
-  private selection(body: unknown) {
-    const s = parseSelection(body);
+  /** Parses a plan selection against the catalog or throws 400 (the Custom size the dairy has can always be renewed). */
+  private selection(body: unknown, plan: DistributorPlan) {
+    const s = parseSelection(body, undefined, plan);
     if (typeof s === 'string') throw new BadRequestException(s);
     return s;
   }
