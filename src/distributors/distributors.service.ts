@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
+import { isUUID } from 'class-validator';
 import { Distributor } from '../entities/distributor.entity.js';
 import { Customer } from '../entities/customer.entity.js';
 import { User } from '../entities/user.entity.js';
@@ -64,7 +65,8 @@ export class DistributorsService {
     if (term) {
       where.$or = [
         { dairyName: { $ilike: `%${term}%` } },
-        { did: { $ilike: `%${term}%` } },
+        // did is a uuid column (ILIKE on it fails the whole search): match a pasted id exactly
+        ...(isUUID(term) ? [{ did: term }] : []),
         { user: { name: { $ilike: `%${term}%` } } },
         { user: { email: { $ilike: `%${term}%` } } },
         { user: { phoneNumber: { $ilike: `%${term}%` } } },

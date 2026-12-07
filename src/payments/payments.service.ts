@@ -22,6 +22,7 @@ import {
 } from '../entities/plan-payment.entity.js';
 import { planSummary } from '../distributors/plan.js';
 import { describePayment } from '../admin/admin-billing.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 import {
   type PlanSelection,
   applySelection,
@@ -359,7 +360,7 @@ export class PaymentsService {
 
   /** The user's distributor, or throws 404. */
   private async distributorFor(userId: string) {
-    const d = await this.distributors.findOne({ user: { uid: userId } });
+    const d = await this.distributors.findOne(dairyOf(userId));
     if (!d) throw new NotFoundException('Distributor account not found');
     return d;
   }

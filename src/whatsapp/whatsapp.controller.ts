@@ -126,8 +126,11 @@ export class WhatsAppController {
   /** GET /whatsapp/bulk-job/:jobId: progress of a bulk send. */
   @UseGuards(JwtAuthGuard)
   @Get('bulk-job/:jobId')
-  getBulkJobStatus(@Param('jobId') jobId: string) {
-    const job = this.whatsappService.getBulkJobStatus(jobId);
+  getBulkJobStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('jobId') jobId: string,
+  ) {
+    const job = this.whatsappService.getBulkJobStatus(jobId, request.user.sub);
     if (!job) {
       throw new NotFoundException(`Bulk message job ${jobId} not found`);
     }
@@ -151,10 +154,11 @@ export class WhatsAppController {
   @UseGuards(JwtAuthGuard)
   @Post('send-text')
   @RateLimit(...Limits.whatsapp)
-  sendText(
+  async sendText(
     @Req() request: AuthenticatedRequest,
     @Body() dto: SendTextMessageRequest,
   ) {
+    await this.whatsappService.assertOwnCustomers(request.user.sub, [dto.to]);
     return this.metered(request, 'bill', 1, () =>
       this.whatsappService.sendTextMessage(dto),
     );
@@ -167,10 +171,11 @@ export class WhatsAppController {
   @UseGuards(JwtAuthGuard)
   @Post('send-bill')
   @RateLimit(...Limits.whatsapp)
-  sendBill(
+  async sendBill(
     @Req() request: AuthenticatedRequest,
     @Body() dto: SendBillMessageRequest,
   ) {
+    await this.whatsappService.assertOwnCustomers(request.user.sub, [dto.to]);
     const kind = dto.type === 'monthly' ? 'bill' : (dto.type ?? 'daily');
     return this.metered(request, kind, 1, async () => {
       const result = dto.language
@@ -185,10 +190,11 @@ export class WhatsAppController {
   @UseGuards(JwtAuthGuard)
   @Post('send-template')
   @RateLimit(...Limits.whatsapp)
-  sendTemplate(
+  async sendTemplate(
     @Req() request: AuthenticatedRequest,
     @Body() dto: SendTemplateMessageRequest,
   ) {
+    await this.whatsappService.assertOwnCustomers(request.user.sub, [dto.to]);
     return this.metered(request, 'bill', 1, () =>
       this.whatsappService.sendTemplateMessage(dto),
     );
@@ -198,10 +204,14 @@ export class WhatsAppController {
   @UseGuards(JwtAuthGuard)
   @Post('send-bulk')
   @RateLimit(...Limits.whatsapp)
-  sendBulk(
+  async sendBulk(
     @Req() request: AuthenticatedRequest,
     @Body() dto: BulkTemplateMessageDto,
   ) {
+    await this.whatsappService.assertOwnCustomers(
+      request.user.sub,
+      dto.customers.map((c) => c.phone),
+    );
     // shortcut: failed sends inside the bulk are not refunded; refund per item if this endpoint gets real use
     return this.metered(request, 'bill', dto.customers.length, () =>
       this.whatsappService.sendBulkTemplateMessages(

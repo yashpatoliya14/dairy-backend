@@ -27,9 +27,12 @@ async function bootstrap() {
       (req as { rawBody?: Buffer }).rawBody = buf;
     }
   };
-  // Card photos are large; everything else (QR image up to 3 MB as base64) fits in 10 MB.
+  // Card photos and the payment QR (up to 3 MB as base64) are the only big bodies. Everything else
+  // stays under 1 MB, so junk posted to public routes (login, signup) can't keep the server busy
+  // parsing megabytes before the rate limiter even runs.
   app.use('/customers/scan-cards', express.json({ limit: '50mb' }));
-  app.use(express.json({ limit: '10mb', verify }));
+  app.use('/settings/payment-qr', express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '1mb', verify }));
   app.use(express.urlencoded({ limit: '1mb', extended: true }));
   const requestLogger = new RequestLoggingMiddleware();
   app.use(requestLogger.use.bind(requestLogger));

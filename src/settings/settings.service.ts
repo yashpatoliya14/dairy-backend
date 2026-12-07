@@ -9,8 +9,8 @@ import { EntityRepository } from '@mikro-orm/postgresql';
 import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
 import { Settings } from '../entities/settings.entity.js';
-import { User } from '../entities/user.entity.js';
 import { planSummary } from '../distributors/plan.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 
 // Payment QR photos are resized by the app (max 1000px); this leaves plenty of room.
 const QR_MAX_BYTES = 3 * 1024 * 1024;
@@ -41,8 +41,6 @@ export class SettingsService {
     private readonly settings: EntityRepository<Settings>,
     @InjectRepository(Distributor)
     private readonly distributors: EntityRepository<Distributor>,
-    @InjectRepository(User)
-    private readonly users: EntityRepository<User>,
   ) {}
 
   /** Settings as sent to the app. */
@@ -137,8 +135,7 @@ export class SettingsService {
 
   /** The user's distributor, or throws 404. */
   private async distributorFor(userId: string) {
-    const user = await this.users.findOne({ uid: userId });
-    const distributor = user ? await this.distributors.findOne({ user }) : null;
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor)
       throw new NotFoundException('Distributor account not found');
     return distributor;

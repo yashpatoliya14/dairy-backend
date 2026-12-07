@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CustomersService } from './customers.service.js';
 import { NotFoundException } from '@nestjs/common';
-import { UniqueConstraintViolationException } from '@mikro-orm/core';
 
 describe('CustomersService - Milk Entries & Card', () => {
   let service: CustomersService;
@@ -299,20 +298,21 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(mockEntityManager.clear).toHaveBeenCalled();
   });
 
-  it('performs payment entry CRUD properly', async () => {
+  it('saves a payment with one upsert and returns it', async () => {
     const fakeUser = { uid: 'u1' };
     const fakeDistributor = { did: 'd1', user: fakeUser };
     const fakeCustomer = { cid: 'c1', distributor: fakeDistributor };
     mockUsersRepo.findOne.mockResolvedValue(fakeUser);
     mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
     mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
-
-    // Save payment
-    mockPaymentsRepo.findOne.mockResolvedValue(null);
-    mockPaymentsRepo.create.mockImplementation((data: any) => ({
-      ...data,
-      pid: 'p-new',
-    }));
+    const execute = vi.fn().mockResolvedValue([
+      {
+        pid: 'p-new',
+        note: '50% advance',
+        created_at: '2026-11-05T10:00:00.000Z',
+      },
+    ]);
+    mockEntityManager.getConnection = vi.fn(() => ({ execute }));
 
     const saved = await service.savePayment('u1', 'c1', {
       year: 2026,
@@ -320,37 +320,53 @@ describe('CustomersService - Milk Entries & Card', () => {
       billAmount: 10000,
       receivedAmount: 5000,
       note: '50% advance',
+      receivedDate: '2026-11-05',
     });
 
-    expect(saved.billAmount).toBe(10000);
-    expect(saved.receivedAmount).toBe(5000);
-    expect(saved.note).toBe('50% advance');
-  });
-
-  it('turns a payment insert race from another phone into an update', async () => {
-    const fakeUser = { uid: 'u1' };
-    const fakeDistributor = { did: 'd1', user: fakeUser };
-    const fakeCustomer = { cid: 'c1', distributor: fakeDistributor };
-    mockUsersRepo.findOne.mockResolvedValue(fakeUser);
-    mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
-    mockCustomersRepo.findOne.mockResolvedValue(fakeCustomer);
-    // Not there when this phone looked, but the other phone's row exists by the retry.
-    const otherPhones = {
-      pid: 'p-other',
-      customer: fakeCustomer,
+    expect(saved).toMatchObject({
+      id: 'p-new',
+      customerId: 'c1',
       year: 2026,
       month: 11,
-      billAmount: 1,
-      receivedAmount: 1,
-    };
-    mockPaymentsRepo.findOne
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(otherPhones);
-    mockEntityManager.flush
-      .mockRejectedValueOnce(
-        new UniqueConstraintViolationException(new Error('duplicate key')),
-      )
-      .mockResolvedValue(undefined);
+      billAmount: 10000,
+      receivedAmount: 5000,
+      note: '50% advance',
+      receivedDate: '2026-11-05T00:00:00.000Z',
+      createdAt: '2026-11-05T10:00:00.000Z',
+    });
+    const [sql, params] = execute.mock.calls[0];
+    // A second save of the month (or another phone's) updates the same row instead of failing.
+    expect(sql).toMatch(/ON CONFLICT \(cid, year, month\) DO UPDATE/);
+    expect(params.slice(1, 9)).toEqual([
+      'c1',
+      'd1',
+      'u1',
+      2026,
+      11,
+      10000,
+      5000,
+      '50% advance',
+    ]);
+    expect(params[12]).toBe(true); // note given: replace the stored note
+    expect(mockEntityManager.flush).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored note when a payment is saved again without one', async () => {
+    const fakeUser = { uid: 'u1' };
+    const fakeDistributor = { did: 'd1', user: fakeUser };
+    mockUsersRepo.findOne.mockResolvedValue(fakeUser);
+    mockDistributorsRepo.findOne.mockResolvedValue(fakeDistributor);
+    mockCustomersRepo.findOne.mockResolvedValue({ cid: 'c1' });
+    const execute = vi
+      .fn()
+      .mockResolvedValue([
+        {
+          pid: 'p-other',
+          note: 'cash',
+          created_at: '2026-11-01T00:00:00.000Z',
+        },
+      ]);
+    mockEntityManager.getConnection = vi.fn(() => ({ execute }));
 
     const saved = await service.savePayment('u1', 'c1', {
       year: 2026,
@@ -359,9 +375,12 @@ describe('CustomersService - Milk Entries & Card', () => {
       receivedAmount: 500,
     });
 
-    expect(mockEntityManager.clear).toHaveBeenCalled();
     expect(saved.id).toBe('p-other');
     expect(saved.receivedAmount).toBe(500);
+    expect(saved.note).toBe('cash');
+    const params = execute.mock.calls[0][1];
+    expect(params[8]).toBe(''); // a new row starts with an empty note
+    expect(params[12]).toBe(false); // an existing row keeps its note
   });
 
   it('computes monthly bills summary in a single pass', async () => {

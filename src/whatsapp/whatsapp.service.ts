@@ -15,6 +15,7 @@ import {
   roundToCurrency,
 } from '../utils/billing.utils.js';
 import { PlanService } from '../distributors/plan.service.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 import {
   istDayOf,
   planBlockReason,
@@ -293,6 +294,34 @@ export class WhatsAppService {
       totalAmount: input.liters * input.price,
       useTemplate: true,
     });
+  }
+
+  /**
+   * Throws 403 unless every number is one of the user's customers (matched on the last 10 digits):
+   * app sends go out from the company's WhatsApp account, so they must not reach arbitrary numbers.
+   */
+  async assertOwnCustomers(userId: string, phones: string[]) {
+    const wanted = [
+      ...new Set(phones.map((p) => String(p).replace(/\D/g, '').slice(-10))),
+    ];
+    const distributor = await this.distributors.findOne(dairyOf(userId));
+    const rows =
+      distributor && wanted.length
+        ? await this.customers
+            .getEntityManager()
+            .getConnection()
+            .execute<Array<{ p: string }>>(
+              `SELECT DISTINCT right(regexp_replace(phone_number, '[^0-9]', '', 'g'), 10) AS p
+               FROM customers WHERE did = ?
+               AND right(regexp_replace(phone_number, '[^0-9]', '', 'g'), 10) IN (${wanted.map(() => '?').join(', ')})`,
+              [distributor.did, ...wanted],
+            )
+        : [];
+    const found = new Set(rows.map((r) => r.p));
+    if (!wanted.length || wanted.some((p) => !found.has(p)))
+      throw new ForbiddenException(
+        'Messages can only be sent to your own customers.',
+      );
   }
 
   /** Sends a plain text message. */
@@ -590,7 +619,7 @@ export class WhatsAppService {
   ): Promise<SendBillResult> {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
 
     const kind = dto.type ?? 'daily';
@@ -974,7 +1003,7 @@ export class WhatsAppService {
   async getDailySummary(userId: string, dateStr?: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
 
     const effectiveDateStr =
@@ -1217,7 +1246,7 @@ export class WhatsAppService {
   async updateMessageStatus(userId: string, dto: UpdateDailyMessageStatusDto) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
     const customer = await this.customers.findOne({
       cid: dto.customerId,
@@ -1225,69 +1254,57 @@ export class WhatsAppService {
     });
     if (!customer) throw new NotFoundException('Customer not found');
 
-    const cleanDateStr = (dto.date || '').slice(0, 10);
-    const entryDate = new Date(`${cleanDateStr}T00:00:00.000Z`);
-    const em = this.messageLogs.getEntityManager();
-    const conn =
-      typeof em.getConnection === 'function' ? em.getConnection() : null;
-    let log: MessageLog | null = null;
-    if (conn) {
-      const rawLogs = await conn.execute<Array<{ id: string }>>(
-        "SELECT id FROM message_logs WHERE cid = ? AND entry_date = ? AND type = 'daily' LIMIT 1",
-        [customer.cid, cleanDateStr],
+    const now = new Date();
+    // One upsert on the (did, cid, type, entry_date) unique index instead of select + load +
+    // transaction (6 round trips). An update keeps the stored content, provider id and error unless
+    // a non-empty new one is given, and clears the error once the message went out.
+    const [row] = await this.messageLogs
+      .getEntityManager()
+      .getConnection()
+      .execute<
+        Array<{
+          id: string;
+          status: string;
+          attempt_count: number;
+          error_message: string | null;
+          message_content: string | null;
+        }>
+      >(
+        `INSERT INTO message_logs (cid, did, uid, type, entry_date, status, attempt_count, last_attempted_at, message_content, provider_message_id, error_message)
+         VALUES (?, ?, ?, 'daily', ?::date, ?, 1, ?, ?, ?, ?)
+         ON CONFLICT (did, cid, type, entry_date) DO UPDATE SET
+           status = EXCLUDED.status,
+           attempt_count = message_logs.attempt_count + 1,
+           last_attempted_at = EXCLUDED.last_attempted_at,
+           message_content = CASE WHEN EXCLUDED.message_content <> '' THEN EXCLUDED.message_content ELSE message_logs.message_content END,
+           provider_message_id = CASE WHEN EXCLUDED.provider_message_id <> '' THEN EXCLUDED.provider_message_id ELSE message_logs.provider_message_id END,
+           error_message = CASE WHEN EXCLUDED.error_message <> '' THEN EXCLUDED.error_message
+                                WHEN EXCLUDED.status IN ('sent', 'opened_in_whatsapp') THEN NULL
+                                ELSE message_logs.error_message END,
+           updated_at = now()
+         RETURNING id, status, attempt_count, error_message, message_content`,
+        [
+          customer.cid,
+          distributor.did,
+          userId,
+          (dto.date || '').slice(0, 10),
+          dto.status,
+          now,
+          dto.messageContent ?? null,
+          dto.providerMessageId ?? null,
+          dto.errorMessage ?? null,
+        ],
       );
-      if (rawLogs.length > 0) {
-        log = await this.messageLogs.findOne({ id: rawLogs[0].id });
-      }
-    } else {
-      log = await this.messageLogs.findOne({
-        distributor,
-        customer,
-        entryDate,
-        type: MessageType.DAILY,
-      });
-    }
-
-    if (!log) {
-      log = this.messageLogs.create({
-        id: randomUUID(),
-        customer,
-        distributor,
-        user,
-        entryDate,
-        type: MessageType.DAILY,
-        status: dto.status,
-        attemptCount: 1,
-        lastAttemptedAt: new Date(),
-        messageContent: dto.messageContent,
-        providerMessageId: dto.providerMessageId,
-        errorMessage: dto.errorMessage,
-      });
-      this.messageLogs.getEntityManager().persist(log);
-    } else {
-      log.status = dto.status;
-      log.attemptCount += 1;
-      log.lastAttemptedAt = new Date();
-      if (dto.messageContent) log.messageContent = dto.messageContent;
-      if (dto.providerMessageId) log.providerMessageId = dto.providerMessageId;
-      if (dto.errorMessage) {
-        log.errorMessage = dto.errorMessage;
-      } else if (dto.status === 'sent' || dto.status === 'opened_in_whatsapp') {
-        log.errorMessage = undefined;
-      }
-    }
-
-    await this.messageLogs.getEntityManager().flush();
 
     return {
-      id: log.id,
+      id: row.id,
       customerId: customer.cid,
       date: dto.date,
-      status: log.status,
-      attemptCount: log.attemptCount,
-      lastAttemptedAt: log.lastAttemptedAt,
-      errorMessage: log.errorMessage,
-      messageContent: log.messageContent,
+      status: row.status,
+      attemptCount: Number(row.attempt_count),
+      lastAttemptedAt: now,
+      errorMessage: row.error_message,
+      messageContent: row.message_content,
     };
   }
 
@@ -1337,7 +1354,7 @@ export class WhatsAppService {
   async getCustomerMessageHistory(userId: string, customerId: string) {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
     const customer = await this.customers.findOne({
       cid: customerId,
@@ -1377,7 +1394,7 @@ export class WhatsAppService {
   }> {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
 
     const customer = await this.customers.findOne({
@@ -1463,17 +1480,19 @@ export class WhatsAppService {
       this.config.get<string>('WHATSAPP_DISTRIBUTOR_PHONE') ??
       '+91 7600579310';
 
-    let monthToDateBill = total;
-    let previousDue = 0;
-
-    try {
-      const monthStart = `${cleanDateStr.slice(0, 7)}-01`;
-      if (conn) {
-        try {
-          // Bills include other items (ghee, paneer...) bought alongside milk
-          const monthEntries = await conn.execute<
-            Array<{ total: number | string }>
-          >(
+    // Month-to-date bill and earlier dues appear only in the old template and the text fallback,
+    // so their queries run only when the localized template fails (not on every send).
+    const dues = async () => {
+      let monthToDateBill = total;
+      let previousDue = 0;
+      if (!conn) return { monthToDateBill, previousDue };
+      try {
+        const monthStart = `${cleanDateStr.slice(0, 7)}-01`;
+        const curY = Number(cleanDateStr.slice(0, 4));
+        const curM = Number(cleanDateStr.slice(5, 7));
+        // Bills include other items (ghee, paneer...) bought alongside milk
+        const [monthEntries, pastEntries, pastPayments] = await Promise.all([
+          conn.execute<Array<{ total: number | string }>>(
             `SELECT total FROM milk_entries WHERE cid = ? AND entry_date >= ? AND entry_date <= ?
              UNION ALL
              SELECT amount FROM other_item_entries WHERE cid = ? AND entry_date >= ? AND entry_date <= ?`,
@@ -1485,47 +1504,42 @@ export class WhatsAppService {
               monthStart,
               cleanDateStr,
             ],
-          );
-          const sum = monthEntries.reduce(
-            (acc, e) => acc + Number(e.total ?? 0),
-            0,
-          );
-          if (sum > 0) monthToDateBill = roundToCurrency(sum);
-
-          const pastEntries = await conn.execute<
-            Array<{ total: number | string }>
-          >(
+          ),
+          conn.execute<Array<{ total: number | string }>>(
             `SELECT total FROM milk_entries WHERE cid = ? AND entry_date < ?
              UNION ALL
              SELECT amount FROM other_item_entries WHERE cid = ? AND entry_date < ?`,
             [customer.cid, monthStart, customer.cid, monthStart],
-          );
-          const pastBills = pastEntries.reduce(
-            (acc, e) => acc + Number(e.total ?? 0),
-            0,
-          );
-
-          const curY = Number(cleanDateStr.slice(0, 4));
-          const curM = Number(cleanDateStr.slice(5, 7));
-          const pastPayments = await conn.execute<
-            Array<{ received_amount: number | string }>
-          >(
+          ),
+          conn.execute<Array<{ received_amount: number | string }>>(
             'SELECT received_amount FROM payment_entries WHERE cid = ? AND (year < ? OR (year = ? AND month < ?))',
             [customer.cid, curY, curY, curM],
-          );
-          const pastPaid = pastPayments.reduce(
-            (acc, p) => acc + Number(p.received_amount ?? 0),
-            0,
-          );
-          if (pastBills > pastPaid) {
-            previousDue = roundToCurrency(pastBills - pastPaid);
-          }
-        } catch {
-          monthToDateBill = total;
-          previousDue = 0;
+          ),
+        ]);
+        const sum = monthEntries.reduce(
+          (acc, e) => acc + Number(e.total ?? 0),
+          0,
+        );
+        if (sum > 0) monthToDateBill = roundToCurrency(sum);
+        const pastBills = pastEntries.reduce(
+          (acc, e) => acc + Number(e.total ?? 0),
+          0,
+        );
+        const pastPaid = pastPayments.reduce(
+          (acc, p) => acc + Number(p.received_amount ?? 0),
+          0,
+        );
+        if (pastBills > pastPaid) {
+          previousDue = roundToCurrency(pastBills - pastPaid);
         }
+      } catch {
+        monthToDateBill = total;
+        previousDue = 0;
       }
+      return { monthToDateBill, previousDue };
+    };
 
+    try {
       // New localized daily template (milk_daily_bill_*); the old approved template is the fallback.
       let billResult: { messageId?: string; formattedMessage?: string };
       try {
@@ -1556,6 +1570,7 @@ export class WhatsAppService {
         this.logger.warn(
           `Localized daily template failed (${this.errorMessage(tplErr)}); using the old template`,
         );
+        const { monthToDateBill, previousDue } = await dues();
         billResult = await this.sendBillMessage({
           to: phone,
           customerName: customer.name,
@@ -1591,6 +1606,7 @@ export class WhatsAppService {
         `Template send failed for ${customer.name}: ${errMessage}. Attempting text fallback...`,
       );
       try {
+        const { monthToDateBill, previousDue } = await dues();
         const textToSend =
           dto.message ??
           buildDailyMilkDeliveryTextMessage({
@@ -1643,9 +1659,10 @@ export class WhatsAppService {
     }
   }
 
-  /** Progress of a bulk send, or null if unknown. */
-  getBulkJobStatus(jobId: string): BulkMessageJob | null {
-    return this.bulkJobs.get(jobId) ?? null;
+  /** Progress of the user's own bulk send, or null if unknown (another account's job is unknown). */
+  getBulkJobStatus(jobId: string, userId: string): BulkMessageJob | null {
+    const job = this.bulkJobs.get(jobId);
+    return job?.userId === userId ? job : null;
   }
 
   /** Starts sending daily messages to many customers in the background. */
@@ -1662,7 +1679,7 @@ export class WhatsAppService {
   }> {
     const user = await this.users.findOne({ uid: userId });
     if (!user) throw new NotFoundException('User not found');
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) throw new NotFoundException('Distributor not found');
 
     const cleanDateStr = (dto.date || '').slice(0, 10);
@@ -1766,7 +1783,7 @@ export class WhatsAppService {
       const entryDate = new Date(`${cleanDateStr}T00:00:00.000Z`);
       const user = await this.users.findOne({ uid: job.userId });
       const distributor = user
-        ? await this.distributors.findOne({ user })
+        ? await this.distributors.findOne(dairyOf(job.userId))
         : null;
       const em = this.messageLogs.getEntityManager();
       const conn =

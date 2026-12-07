@@ -25,6 +25,7 @@ import { SignupDto } from './dto/signup.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { MailService } from './mail.service.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 import { createHash, randomInt } from 'node:crypto';
 import {
   getPhoneSearchVariants,
@@ -228,9 +229,13 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    if (isEmailInput && !user.emailVerified) {
+    // Also for mobile-number logins: otherwise an unverified signup (anyone's email) could sign in.
+    // The app opens the code screen for the email message, so a phone login is told to use the email.
+    if (!user.emailVerified) {
       throw new UnauthorizedException(
-        'Please verify your email before logging in',
+        isEmailInput
+          ? 'Please verify your email before logging in'
+          : 'Your email is not verified yet. Sign in with your email address to get the code.',
       );
     }
 
@@ -450,7 +455,7 @@ export class AuthService {
         'Your account has been deactivated. Please contact support.',
       );
     }
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(uid));
     if (distributor && distributor.isActive === false) {
       throw new UnauthorizedException(
         'Your distributor account has been deactivated. Please contact support.',
@@ -481,7 +486,7 @@ export class AuthService {
         'Your account has been deactivated. Please contact support.',
       );
     }
-    const distributor = await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(uid));
     if (!distributor) {
       throw new UnauthorizedException('Distributor account is not configured');
     }

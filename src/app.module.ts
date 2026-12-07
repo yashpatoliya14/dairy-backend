@@ -47,8 +47,12 @@ import { PlansModule } from './plans/plans.module.js';
           DistributorPlan,
           PlanPayment,
         ],
+        // A new connection to the database (Singapore) costs ~5 round trips: keep a few open between
+        // requests instead of pg's default of closing every idle one after 10 s.
+        pool: { min: 2, max: 10, idleTimeoutMillis: 5 * 60_000 },
         driverOptions: {
           ssl: { rejectUnauthorized: false },
+          keepAlive: true, // detect dead idle connections instead of hanging on them
         },
       }),
     }),

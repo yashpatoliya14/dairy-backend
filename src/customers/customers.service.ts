@@ -33,6 +33,7 @@ import {
 } from '../utils/billing.utils.js';
 import type { CreateOtherItemDto } from './dto/create-other-item.dto.js';
 import { planSummary } from '../distributors/plan.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 
 type LedgerRow = {
   cid: string;
@@ -61,8 +62,6 @@ const INDIC_MARK_GAP =
 
 @Injectable()
 export class CustomersService {
-  private readonly didByUser = new Map<string, string>();
-
   constructor(
     @InjectRepository(Customer)
     private readonly customers: EntityRepository<Customer>,
@@ -900,9 +899,56 @@ export class CustomersService {
           ],
         }
       : { distributor };
-    const customers = await this.customers.find(where, {
-      orderBy: { uniqueNumber: 'ASC' },
-    });
+
+    const em = this.customers.getEntityManager();
+    const conn =
+      typeof em.getConnection === 'function' ? em.getConnection() : null;
+    const todayStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+    // Compute live customer balance summaries (net balance due, advance, and status tags)
+    // Same IST calendar as todayStr: the server clock is UTC, a month off for 5.5h on the 1st.
+    const [curYear, curMonth] = todayStr.split('-').map(Number);
+
+    // The four reads are independent: one database round trip instead of three.
+    const [customers, todayEntries, { entries: entriesMap }, allPayments] =
+      await Promise.all([
+        this.customers.find(where, { orderBy: { uniqueNumber: 'ASC' } }),
+        conn
+          ? Promise.resolve()
+              .then(() =>
+                conn.execute<
+                  Array<{
+                    cid: string;
+                    liters: number | string;
+                    price: number | string;
+                    total: number | string;
+                  }>
+                >(
+                  'SELECT cid, liters, price, total FROM milk_entries WHERE did = ? AND entry_date = ?',
+                  [distributor.did, todayStr],
+                ),
+              )
+              .catch(() => [])
+          : [],
+        this.ledgerEntriesByCustomer(distributor.did, curYear, curMonth).catch(
+          () => ({
+            entries: new Map<string, RawMilkRecord[]>(),
+            otherItems: new Map<string, OtherItem[]>(),
+          }),
+        ),
+        Promise.resolve(
+          this.payments?.find
+            ? this.payments.find({
+                distributor,
+                $or: [
+                  { year: { $lt: curYear } },
+                  { year: curYear, month: { $lte: curMonth } },
+                ],
+              })
+            : [],
+        ).catch(() => []),
+      ]);
     customers.sort((a, b) => {
       const numA = Number.parseInt(a.uniqueNumber, 10);
       const numB = Number.parseInt(b.uniqueNumber, 10);
@@ -911,56 +957,7 @@ export class CustomersService {
       }
       return a.uniqueNumber.localeCompare(b.uniqueNumber);
     });
-
-    const em = this.customers.getEntityManager();
-    const conn =
-      typeof em.getConnection === 'function' ? em.getConnection() : null;
-    const todayStr = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Kolkata',
-    }).format(new Date());
-
-    let todayEntries: Array<{
-      cid: string;
-      liters: number | string;
-      price: number | string;
-      total: number | string;
-    }> = [];
-    if (conn) {
-      try {
-        todayEntries = await conn.execute(
-          'SELECT cid, liters, price, total FROM milk_entries WHERE did = ? AND entry_date = ?',
-          [distributor.did, todayStr],
-        );
-      } catch {
-        todayEntries = [];
-      }
-    }
-
     const todayMap = new Map(todayEntries.map((e) => [e.cid, e]));
-
-    // Compute live customer balance summaries (net balance due, advance, and status tags)
-    // Same IST calendar as todayStr: the server clock is UTC, a month off for 5.5h on the 1st.
-    const [curYear, curMonth] = todayStr.split('-').map(Number);
-
-    const [{ entries: entriesMap }, allPayments] = await Promise.all([
-      this.ledgerEntriesByCustomer(distributor.did, curYear, curMonth).catch(
-        () => ({
-          entries: new Map<string, RawMilkRecord[]>(),
-          otherItems: new Map<string, OtherItem[]>(),
-        }),
-      ),
-      Promise.resolve(
-        this.payments?.find
-          ? this.payments.find({
-              distributor,
-              $or: [
-                { year: { $lt: curYear } },
-                { year: curYear, month: { $lte: curMonth } },
-              ],
-            })
-          : [],
-      ).catch(() => []),
-    ]);
 
     const paymentsList = Array.isArray(allPayments) ? allPayments : [];
 
@@ -1073,61 +1070,57 @@ export class CustomersService {
     userId: string,
     customerId: string,
     dto: CreatePaymentEntryDto,
-    retried = false,
-  ): Promise<ReturnType<CustomersService['serializePayment']>> {
+  ) {
     const customer = await this.customerFor(userId, customerId);
     const distributor = await this.distributorFor(userId);
-    const user = await this.userFor(userId);
     const receivedDate = dto.receivedDate
       ? new Date(dto.receivedDate)
       : new Date();
-
-    let payment = await this.payments.findOne(
-      {
-        customer,
-        year: dto.year,
-        month: dto.month,
-      },
-      { populate: ['customer'] },
-    );
-
-    if (payment) {
-      payment.billAmount = dto.billAmount;
-      payment.receivedAmount = dto.receivedAmount;
-      if (dto.note !== undefined) payment.note = dto.note;
-      payment.receivedDate = receivedDate;
-      payment.updatedAt = new Date();
-      await this.payments.getEntityManager().flush();
-      return this.serializePayment(payment);
-    }
-
-    payment = this.payments.create({
-      pid: randomUUID(),
-      customer,
-      distributor,
-      user,
+    const now = new Date();
+    // One upsert on the (cid, year, month) unique index instead of select + transaction (5 round
+    // trips). Saving the month again, or from another phone at the same moment, updates the row;
+    // an update without a note keeps the stored one.
+    const [row] = await this.payments
+      .getEntityManager()
+      .getConnection()
+      .execute<Array<{ pid: string; note: string | null; created_at: string }>>(
+        `INSERT INTO payment_entries (pid, cid, did, uid, year, month, bill_amount, received_amount, note, received_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (cid, year, month) DO UPDATE SET
+           bill_amount = EXCLUDED.bill_amount,
+           received_amount = EXCLUDED.received_amount,
+           note = CASE WHEN ?::boolean THEN EXCLUDED.note ELSE payment_entries.note END,
+           received_date = EXCLUDED.received_date,
+           updated_at = EXCLUDED.updated_at
+         RETURNING pid, note, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at`,
+        [
+          randomUUID(),
+          customer.cid,
+          distributor.did,
+          userId,
+          dto.year,
+          dto.month,
+          dto.billAmount,
+          dto.receivedAmount,
+          dto.note ?? '',
+          receivedDate,
+          now,
+          now,
+          dto.note !== undefined,
+        ],
+      );
+    return {
+      id: row.pid,
+      customerId: customer.cid,
       year: dto.year,
       month: dto.month,
-      billAmount: dto.billAmount,
-      receivedAmount: dto.receivedAmount,
-      note: dto.note ?? '',
-      receivedDate,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-
-    const em = this.payments.getEntityManager();
-    try {
-      em.persist(payment);
-      await em.flush();
-    } catch (err) {
-      // Another phone saved this month first: retry once, which takes the update path.
-      if (retried || !(err instanceof UniqueConstraintViolationException))
-        throw err;
-      em.clear();
-      return this.savePayment(userId, customerId, dto, true);
-    }
-    return this.serializePayment(payment);
+      billAmount: Number(dto.billAmount),
+      receivedAmount: Number(dto.receivedAmount),
+      note: row.note ?? '',
+      receivedDate: receivedDate.toISOString(),
+      createdAt: row.created_at,
+      updatedAt: now.toISOString(),
+    };
   }
 
   /** A customer's payment for one month, or null. */
@@ -1202,17 +1195,10 @@ export class CustomersService {
         'Your account has been deactivated. Please contact support.',
       );
     }
-    // A user's distributor never changes. Looking it up by primary key lets MikroORM
-    // serve it from the request's identity map (the auth guard already loaded it)
-    // instead of running another ~100ms query each call.
-    const cachedDid = this.didByUser.get(userId);
-    const distributor = cachedDid
-      ? await this.distributors.findOne({ did: cachedDid })
-      : await this.distributors.findOne({ user });
+    const distributor = await this.distributors.findOne(dairyOf(userId));
     if (!distributor) {
       throw new NotFoundException('Distributor account not found');
     }
-    this.didByUser.set(userId, distributor.did);
     if (distributor.isActive === false) {
       throw new UnauthorizedException(
         'Your distributor account has been deactivated. Please contact support.',
@@ -1458,10 +1444,39 @@ export class CustomersService {
     includeEntries = false,
   ) {
     const distributor = await this.distributorFor(userId);
-    const customers = await this.customers.find(
-      { distributor },
-      { orderBy: { uniqueNumber: 'ASC' } },
-    );
+    // Independent reads in one database round trip: customers, the month's entries (so the app can
+    // prefetch every bill at once), past months pre-summed in SQL, and payments (one row per month;
+    // the customer reference already carries its id, so no join is needed).
+    const [
+      customers,
+      monthEntries,
+      { entries: entriesMap, otherItems: otherItemsMap },
+      allPayments,
+    ] = await Promise.all([
+      this.customers.find(
+        { distributor },
+        { orderBy: { uniqueNumber: 'ASC' } },
+      ),
+      includeEntries
+        ? this.entries.find(
+            {
+              distributor,
+              entryDate: {
+                $gte: new Date(Date.UTC(year, month - 1, 1)),
+                $lte: new Date(Date.UTC(year, month, 0, 23, 59, 59, 999)),
+              },
+            },
+            { orderBy: { entryDate: 'ASC' } },
+          )
+        : Promise.resolve([] as MilkEntry[]),
+      this.ledgerEntriesByCustomer(distributor.did, year, month),
+      this.payments
+        .find({
+          distributor,
+          $or: [{ year: { $lt: year } }, { year, month: { $lte: month } }],
+        })
+        .catch(() => []),
+    ]);
     customers.sort((a, b) => {
       const numA = Number.parseInt(
         String(a.uniqueNumber || '').replace(/\D/g, ''),
@@ -1483,41 +1498,12 @@ export class CustomersService {
 
     const daysInTargetMonth = new Date(year, month, 0).getDate();
 
-    // One query for every customer's entries this month, so the app can prefetch all bills at once.
     const monthEntriesByCustomer = new Map<string, MilkEntry[]>();
-    if (includeEntries) {
-      const monthEntries = await this.entries.find(
-        {
-          distributor,
-          entryDate: {
-            $gte: new Date(Date.UTC(year, month - 1, 1)),
-            $lte: new Date(Date.UTC(year, month, 0, 23, 59, 59, 999)),
-          },
-        },
-        { orderBy: { entryDate: 'ASC' } },
-      );
-      for (const e of monthEntries) {
-        const cid = this.extractCustomerId(e.customer);
-        if (!monthEntriesByCustomer.has(cid))
-          monthEntriesByCustomer.set(cid, []);
-        monthEntriesByCustomer.get(cid)!.push(e);
-      }
+    for (const e of monthEntries) {
+      const cid = this.extractCustomerId(e.customer);
+      if (!monthEntriesByCustomer.has(cid)) monthEntriesByCustomer.set(cid, []);
+      monthEntriesByCustomer.get(cid)!.push(e);
     }
-
-    // Past months arrive pre-summed from SQL; payments are one row per month so they stay as-is
-    const [{ entries: entriesMap, otherItems: otherItemsMap }, allPayments] =
-      await Promise.all([
-        this.ledgerEntriesByCustomer(distributor.did, year, month),
-        this.payments
-          .find(
-            {
-              distributor,
-              $or: [{ year: { $lt: year } }, { year, month: { $lte: month } }],
-            },
-            { populate: ['customer'] },
-          )
-          .catch(() => []),
-      ]);
 
     const paymentsList = Array.isArray(allPayments) ? allPayments : [];
 

@@ -15,16 +15,11 @@ function setup() {
     qr.set(params[1], params[0]);
     return [];
   });
-  const users = { findOne: vi.fn(async ({ uid }: any) => ({ uid })) };
   const distributors = {
     findOne: vi.fn(async ({ user }: any) => ({ did: `d-${user.uid}` })),
     getEntityManager: () => ({ getConnection: () => ({ execute }) }),
   };
-  const service = new SettingsService(
-    {} as any,
-    distributors as any,
-    users as any,
-  );
+  const service = new SettingsService({} as any, distributors as any);
   return { service, qr };
 }
 

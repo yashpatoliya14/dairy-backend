@@ -263,6 +263,104 @@ describe.skipIf(!DB)(
       ).toBe(403);
     });
 
+    it('WhatsApp sends and bulk jobs stay within the caller’s own customers', async () => {
+      // B's customer's number, and a number that is nobody's customer: refused before any send.
+      for (const to of ['919000000201', '919999988888']) {
+        for (const [url, body] of [
+          [
+            '/whatsapp/send-bill',
+            { to, customerName: 'X', liters: 1, ratePerLiter: 1 },
+          ],
+          ['/whatsapp/send-text', { to, message: 'hi' }],
+          ['/whatsapp/send-template', { to, templateName: 'promo' }],
+          [
+            '/whatsapp/send-bulk',
+            { customers: [{ phone: to, name: 'X' }], templateName: 'promo' },
+          ],
+        ] as const) {
+          const res = await http().post(url).set(as(A.token)).send(body);
+          expect({ url, to, status: res.status }).toEqual({
+            url,
+            to,
+            status: 403,
+          });
+        }
+      }
+      const job = await http()
+        .post('/whatsapp/send-daily-entry-bulk')
+        .set(as(B.token))
+        .send({ customerIds: [bCustomer], date: day })
+        .expect(201);
+      const url = `/whatsapp/bulk-job/${job.body.jobId}`;
+      expect((await http().get(url).set(as(A.token))).status).toBe(404);
+      expect((await http().get(url).set(as(B.token))).status).toBe(200);
+    });
+
+    it('saving a month’s payment again updates the one row and keeps its note', async () => {
+      const url = `/customers/${aCustomer}/payments`;
+      const save = (body: object) =>
+        http()
+          .post(url)
+          .set(as(A.token))
+          .send({ year, month, billAmount: 500, ...body });
+      // Two phones saving the same month at once: no unique-key error, one row.
+      const [r1, r2] = await Promise.all([
+        save({ receivedAmount: 100, note: 'cash' }),
+        save({ receivedAmount: 200, note: 'cash' }),
+      ]);
+      expect([r1.status, r2.status]).toEqual([201, 201]);
+      const again = await save({ receivedAmount: 300 }).expect(201);
+      expect(again.body).toMatchObject({
+        customerId: aCustomer,
+        receivedAmount: 300,
+        note: 'cash',
+      });
+      const rows = await sql(
+        'SELECT received_amount, note FROM payment_entries WHERE cid = ?',
+        [aCustomer],
+      );
+      expect(rows).toHaveLength(1);
+      expect([Number(rows[0].received_amount), rows[0].note]).toEqual([
+        300,
+        'cash',
+      ]);
+    });
+
+    it('daily message status: one row per day, attempts counted, error cleared once sent', async () => {
+      const post = (body: object) =>
+        http()
+          .post('/whatsapp/daily-message-status')
+          .set(as(A.token))
+          .send({ customerId: aCustomer, date: day, ...body })
+          .expect(201);
+      await post({
+        status: 'failed',
+        errorMessage: 'boom',
+        messageContent: 'm1',
+      });
+      await post({ status: 'pending' });
+      const sent = await post({ status: 'sent', providerMessageId: 'wamid.1' });
+      expect(sent.body).toMatchObject({
+        status: 'sent',
+        attemptCount: 3,
+        errorMessage: null,
+        messageContent: 'm1',
+      });
+      const rows = await sql(
+        "SELECT status, attempt_count, error_message, message_content, provider_message_id FROM message_logs WHERE cid = ? AND type = 'daily'",
+        [aCustomer],
+      );
+      expect(rows).toEqual([
+        {
+          status: 'sent',
+          attempt_count: 3,
+          error_message: null,
+          message_content: 'm1',
+          provider_message_id: 'wamid.1',
+        },
+      ]);
+    });
+
     it('rejects forged and expired tokens', async () => {
       const forged = new JwtService({ secret: 'not-the-server-secret' }).sign({
         sub: A.uid,

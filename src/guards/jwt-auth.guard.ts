@@ -8,12 +8,25 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
+import type { FilterQuery } from '@mikro-orm/core';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { User, UserRole } from '../entities/user.entity.js';
 import { Distributor } from '../entities/distributor.entity.js';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
+
+/** uid → did of signed-in dairies, from verified tokens (a user's dairy never changes). */
+export const didByUser = new Map<string, string>();
+
+/**
+ * Filter for a user's dairy: by primary key once the guard has seen the user, so the request's
+ * identity map (filled by the guard) answers it without another ~100 ms database round trip.
+ */
+export function dairyOf(userId: string): FilterQuery<Distributor> {
+  const did = didByUser.get(userId);
+  return did ? { did } : { user: { uid: userId } };
+}
 
 /** Allows only signed-in, active distributors. */
 @Injectable()
@@ -53,6 +66,15 @@ export class JwtAuthGuard implements CanActivate {
 
   /** True if the account is still active. */
   private async validateActive(payload: AuthenticatedUser): Promise<boolean> {
+    // One query loads the dairy with its owner (and plan); the owner lookup below is then served
+    // from the identity map, as are the services' later lookups of both.
+    const distributor =
+      this.distributors && payload.did
+        ? await this.distributors.findOne(
+            { did: payload.did },
+            { populate: ['user'] },
+          )
+        : null;
     const user = await this.users!.findOne({ uid: payload.sub });
     if (!user || user.isActive === false) {
       throw new UnauthorizedException(
@@ -62,14 +84,13 @@ export class JwtAuthGuard implements CanActivate {
 
     if (this.distributors) {
       if (payload.did) {
-        const distributor = await this.distributors.findOne({
-          did: payload.did,
-        });
         if (!distributor || distributor.isActive === false) {
           throw new UnauthorizedException(
             'Your distributor account has been deactivated. Please contact support.',
           );
         }
+        if (distributor.user?.uid === payload.sub)
+          didByUser.set(payload.sub, distributor.did);
       } else if (
         payload.role === UserRole.DISTRIBUTOR ||
         user.role === UserRole.DISTRIBUTOR

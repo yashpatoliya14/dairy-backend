@@ -9,6 +9,7 @@ import {
   planSummary,
   quotaMonthOf,
 } from './plan.js';
+import { dairyOf } from '../guards/jwt-auth.guard.js';
 
 /** Takes messages off a dairy's balance for each WhatsApp send. */
 @Injectable()
@@ -44,7 +45,7 @@ export class PlanService {
 
   /** Distributor id of a user, or throws 403. */
   async didFor(userId: string) {
-    const d = await this.distributors.findOne({ user: { uid: userId } });
+    const d = await this.distributors.findOne(dairyOf(userId));
     if (!d) throw new ForbiddenException('Distributor account not found');
     return d.did;
   }

@@ -39,6 +39,20 @@ export class Distributor {
   })
   plan?: Rel<DistributorPlan>; // Rel<>: the two entities import each other (decorator metadata would hit an uninitialized class)
 
+  /**
+   * Payment QR image (base64, up to ~4 MB), read and written by SettingsService with raw SQL.
+   * Lazy: without it every dairy query (the auth guard runs one per request) selected `d.*` and
+   * downloaded the whole image from the database.
+   */
+  @Property({
+    type: 'text',
+    fieldName: 'payment_qr',
+    nullable: true,
+    lazy: true,
+    hidden: true,
+  })
+  paymentQr?: string | null;
+
   @Property({
     type: 'datetime',
     fieldName: 'updated_at',
