@@ -1410,12 +1410,12 @@ export class WhatsAppService {
         customerId: customer.cid,
         date: dto.date,
         status: 'failed',
-        errorMessage: 'Customer has no valid mobile number. Skipped API call.',
+        errorMessage: 'Customer has no valid mobile number.',
       });
       return {
         success: false,
         status: 'failed',
-        error: 'Customer has no valid mobile number. Skipped API call.',
+        error: 'Customer has no valid mobile number.',
       };
     }
 
