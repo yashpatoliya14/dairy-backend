@@ -25,14 +25,16 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.38',
-  build: 100,
-  apk: 'DairyDesk_v1.1.38_Dev.apk',
+  version: '1.1.39',
+  build: 101,
+  apk: 'DairyDesk_v1.1.39_Dev.apk',
   size: '69.8 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• After Continue with Google: one page to check your name and add your dairy name and mobile number\n' +
+  '• An email already registered with a password cannot use Continue with Google: log in with your email and password\n' +
   '• Continue with Google: sign in with one tap on the login screen, no email code needed. First time? It creates your account and dairy\n' +
   '• Voice entry keeps listening: say one customer after another, the mic stays on until you tap Cancel or press back\n' +
   '• Clearer WhatsApp messages: "sent" or "not sent" with the reason (no internet, wrong mobile number, number not on WhatsApp)\n' +
@@ -90,7 +92,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.38_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.39_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()

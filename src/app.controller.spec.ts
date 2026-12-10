@@ -45,9 +45,9 @@ describe('AppController', () => {
       const res = dev.getAppVersion('1.1.30', '92');
       expect(res.isUpdateAvailable).toBe(true);
       expect(res.mustForceUpdate).toBe(true);
-      expect(res.latestVersion).toBe('1.1.38');
-      expect(res.downloadUrl).toContain('DairyDesk_v1.1.38_Dev.apk');
-      expect(dev.getAppVersion('1.1.38', '100').isUpdateAvailable).toBe(false);
+      expect(res.latestVersion).toBe('1.1.39');
+      expect(res.downloadUrl).toContain('DairyDesk_v1.1.39_Dev.apk');
+      expect(dev.getAppVersion('1.1.39', '101').isUpdateAvailable).toBe(false);
     });
   });
 });
