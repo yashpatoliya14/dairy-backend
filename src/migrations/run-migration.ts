@@ -71,6 +71,7 @@ export async function runMigration() {
     ALTER TABLE public.distributors ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;
     ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
     ALTER TABLE public.users ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+    ALTER TABLE public.users ADD COLUMN IF NOT EXISTS auth_provider varchar(20) NOT NULL DEFAULT 'email';
 
     -- Every table has created_at and updated_at; rows that existed before get the migration time.
     ALTER TABLE public.users ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP;

@@ -44,16 +44,29 @@ describe('Google sign-in', () => {
     expect(res.user.dairyName).toBe('Ramesh Dairy');
     expect(persisted).toHaveLength(3); // user, distributor, trial plan
     expect(persisted[0].emailVerified).toBe(true);
+    expect(persisted[0].authProvider).toBe('google');
+    expect(res.needsSetup).toBe(true);
   });
 
-  it('signs in an existing account and voids the password of an unverified signup', async () => {
+  it('signs in an existing Google account and asks for setup until it has a mobile number', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({ data: claims });
-    const user = { uid: 'u1', email: 'owner@gmail.com', emailVerified: false, passwordHash: 'attacker' };
+    const user: any = { uid: 'u1', email: 'owner@gmail.com', emailVerified: true, authProvider: 'google' };
     const { auth } = setup(user, { did: 'd1', dairyName: 'Shree Dairy', isActive: true });
     const res = await auth.googleLogin('id-token');
     expect(res.user.dairyName).toBe('Shree Dairy');
-    expect(user.emailVerified).toBe(true);
-    expect(user.passwordHash).not.toBe('attacker');
+    expect(res.needsSetup).toBe(true);
+    user.phoneNumber = '+919876543210';
+    expect((await auth.googleLogin('id-token')).needsSetup).toBe(false);
+  });
+
+  it('refuses an email registered with the signup form, verified or not', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: claims });
+    for (const emailVerified of [true, false]) {
+      const user = { uid: 'u1', email: 'owner@gmail.com', emailVerified, authProvider: 'email', passwordHash: 'kept' };
+      const { auth } = setup(user, { did: 'd1', isActive: true });
+      await expect(auth.googleLogin('t')).rejects.toThrow('Email is already registered');
+      expect(user.passwordHash).toBe('kept');
+    }
   });
 
   it('rejects a token made for another app or with an unverified email', async () => {
@@ -68,7 +81,7 @@ describe('Google sign-in', () => {
 
   it('refuses a deactivated account', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({ data: claims });
-    const { auth } = setup({ uid: 'u1', emailVerified: true }, { did: 'd1', isActive: false });
+    const { auth } = setup({ uid: 'u1', emailVerified: true, authProvider: 'google' }, { did: 'd1', isActive: false });
     await expect(auth.googleLogin('t')).rejects.toThrow('deactivated');
   });
 });

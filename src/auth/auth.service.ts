@@ -185,12 +185,14 @@ export class AuthService {
     };
   }
 
-  /** Signs in with a Google ID token; creates the account (verified, on the trial) the first time. */
+  /**
+   * Signs in with a Google ID token; creates the account (verified, on the trial) the first time.
+   * An email already registered with the signup form is refused. needsSetup: the app asks for dairy name and mobile.
+   */
   async googleLogin(idToken: string) {
     const google = await this.verifyGoogleIdToken(idToken);
     const email = google.email.toLowerCase();
-    const em = this.users.getEntityManager();
-    let user = await this.users.findOne({ email });
+    const user = await this.users.findOne({ email });
     if (!user) {
       const firstName = google.given_name?.trim() || email.split('@')[0];
       const lastName = google.family_name?.trim() || '';
@@ -202,10 +204,16 @@ export class AuthService {
           firstName,
           lastName,
           emailVerified: true,
+          authProvider: 'google',
         },
         `${firstName} Dairy`,
       );
-      return this.issueToken(created.user, created.distributor);
+      return { ...this.issueToken(created.user, created.distributor), needsSetup: true };
+    }
+    if (user.authProvider !== 'google') {
+      throw new ConflictException(
+        'Email is already registered. Please log in with your email and password.',
+      );
     }
     const distributor = await this.distributors.findOne({ user });
     if (!distributor) {
@@ -218,15 +226,7 @@ export class AuthService {
         'Your distributor account has been deactivated. Please contact support.',
       );
     }
-    if (!user.emailVerified) {
-      // Google proved the owner holds this email; a password set by whoever signed up unverified must stop working.
-      user.emailVerified = true;
-      user.passwordHash = await bcrypt.hash(randomUUID(), 12);
-      user.verificationCodeHash = undefined;
-      user.verificationExpiresAt = undefined;
-      await em.flush();
-    }
-    return this.issueToken(user, distributor);
+    return { ...this.issueToken(user, distributor), needsSetup: !user.phoneNumber };
   }
 
   /** Asks Google to check the ID token's signature and expiry, then checks it was made for this app. */

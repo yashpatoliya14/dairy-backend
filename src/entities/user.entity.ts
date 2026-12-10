@@ -79,6 +79,10 @@ export class User {
   })
   phoneNumber?: string;
 
+  /** How the account was created: 'email' (signup form) or 'google'. Google sign-in only opens 'google' accounts. */
+  @Property({ type: 'string', fieldName: 'auth_provider', default: 'email' })
+  authProvider: string = 'email';
+
   @Property({ type: 'boolean', fieldName: 'is_active', default: true })
   isActive = true;
 
