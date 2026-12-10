@@ -42,6 +42,7 @@ describe('Google sign-in', () => {
     expect(res.accessToken).toBe('signed.jwt.token');
     expect(res.user.email).toBe('owner@gmail.com');
     expect(res.user.dairyName).toBe('Ramesh Dairy');
+    expect([res.user.firstName, res.user.lastName]).toEqual(['Ramesh', 'Patel']);
     expect(persisted).toHaveLength(3); // user, distributor, trial plan
     expect(persisted[0].emailVerified).toBe(true);
     expect(persisted[0].authProvider).toBe('google');

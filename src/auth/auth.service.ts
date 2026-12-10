@@ -677,6 +677,8 @@ export class AuthService {
         id: user.uid,
         email: user.email,
         role: user.role,
+        firstName: user.firstName,
+        lastName: user.lastName,
         phoneNumber: user.phoneNumber ?? null,
         dairyName: distributor.dairyName,
       },
