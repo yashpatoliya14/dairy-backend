@@ -135,6 +135,8 @@ export const Limits = {
     { by: 'email', limit: 5, windowMs: 60 * MIN },
     { by: 'ip', limit: 30, windowMs: 60 * MIN },
   ],
+  /** Google sign-in: Google checks the token, so only cap requests per IP. */
+  google: [{ by: 'ip', limit: 60, windowMs: 15 * MIN }],
   signup: [
     { by: 'email', limit: 5, windowMs: 60 * MIN },
     { by: 'ip', limit: 20, windowMs: 60 * MIN },

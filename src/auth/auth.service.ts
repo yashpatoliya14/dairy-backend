@@ -10,6 +10,7 @@ import {
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { EntityRepository } from '@mikro-orm/postgresql';
 import { JwtService } from '@nestjs/jwt';
+import axios from 'axios';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { Distributor } from '../entities/distributor.entity.js';
@@ -33,6 +34,20 @@ import {
   isValidEmail,
   normalizePhone,
 } from '../utils/auth.utils.js';
+
+/** The Web OAuth client the app passes as serverClientId; GOOGLE_CLIENT_IDS (comma-separated) overrides it. */
+const GOOGLE_WEB_CLIENT_ID =
+  '194931445554-lk6nnuelqbb8jtgapq8so9a4vdtjd5g3.apps.googleusercontent.com';
+
+/** The ID token fields Google's tokeninfo returns that sign-in uses. */
+interface GoogleClaims {
+  aud: string;
+  iss: string;
+  email: string;
+  email_verified: string | boolean;
+  given_name?: string;
+  family_name?: string;
+}
 
 /** Accounts, login tokens, verification and password reset codes. */
 @Injectable()
@@ -139,38 +154,20 @@ export class AuthService {
       );
     }
 
-    const user = this.users.create({
-      uid: randomUUID(),
-      email,
-      passwordHash: await bcrypt.hash(dto.password, 12),
-      firstName: dto.firstName.trim(),
-      lastName: dto.lastName.trim(),
-      name: `${dto.firstName.trim()} ${dto.lastName.trim()}`,
-      phoneNumber: normalizedPhone,
-      emailVerified: false,
-      role: UserRole.DISTRIBUTOR,
-      isActive: true,
-    });
-    const distributor = this.distributors.create({
-      did: randomUUID(),
-      dairyName: dto.dairyName.trim(),
-      user,
-      isActive: true,
-    });
-    const em = this.users.getEntityManager();
-    // Every distributor starts on the free trial with its messages.
-    const plan = em.create(DistributorPlan, {
-      pid: randomUUID(),
-      distributor,
-      trialStartedAt: new Date(),
-      messagesLeft: currentPlanCatalog().trial.messages,
-      messagesUsed: 0,
-    });
     const code = this.createCode();
-    user.verificationCodeHash = this.hashCode(code);
-    user.verificationExpiresAt = this.expiresAt();
-    em.persist([user, distributor, plan]);
-    await em.flush();
+    const { user } = await this.createAccount(
+      {
+        email,
+        passwordHash: await bcrypt.hash(dto.password, 12),
+        firstName: dto.firstName.trim(),
+        lastName: dto.lastName.trim(),
+        phoneNumber: normalizedPhone,
+        emailVerified: false,
+        verificationCodeHash: this.hashCode(code),
+        verificationExpiresAt: this.expiresAt(),
+      },
+      dto.dairyName.trim(),
+    );
 
     // Dispatch verification email via Brevo
     this.mailService
@@ -186,6 +183,108 @@ export class AuthService {
       email: user.email,
       needsVerification: true,
     };
+  }
+
+  /** Signs in with a Google ID token; creates the account (verified, on the trial) the first time. */
+  async googleLogin(idToken: string) {
+    const google = await this.verifyGoogleIdToken(idToken);
+    const email = google.email.toLowerCase();
+    const em = this.users.getEntityManager();
+    let user = await this.users.findOne({ email });
+    if (!user) {
+      const firstName = google.given_name?.trim() || email.split('@')[0];
+      const lastName = google.family_name?.trim() || '';
+      const created = await this.createAccount(
+        {
+          email,
+          // No password: the owner can set one later with Forgot password.
+          passwordHash: await bcrypt.hash(randomUUID(), 12),
+          firstName,
+          lastName,
+          emailVerified: true,
+        },
+        `${firstName} Dairy`,
+      );
+      return this.issueToken(created.user, created.distributor);
+    }
+    const distributor = await this.distributors.findOne({ user });
+    if (!distributor) {
+      throw new ForbiddenException(
+        'Admin credentials cannot access the distributor application. Please use the Admin Panel.',
+      );
+    }
+    if (!distributor.isActive || user.isActive === false) {
+      throw new UnauthorizedException(
+        'Your distributor account has been deactivated. Please contact support.',
+      );
+    }
+    if (!user.emailVerified) {
+      // Google proved the owner holds this email; a password set by whoever signed up unverified must stop working.
+      user.emailVerified = true;
+      user.passwordHash = await bcrypt.hash(randomUUID(), 12);
+      user.verificationCodeHash = undefined;
+      user.verificationExpiresAt = undefined;
+      await em.flush();
+    }
+    return this.issueToken(user, distributor);
+  }
+
+  /** Asks Google to check the ID token's signature and expiry, then checks it was made for this app. */
+  async verifyGoogleIdToken(idToken: string) {
+    let claims: GoogleClaims;
+    try {
+      const res = await axios.get<GoogleClaims>(
+        'https://oauth2.googleapis.com/tokeninfo',
+        { params: { id_token: idToken }, timeout: 10000 },
+      );
+      claims = res.data;
+    } catch {
+      throw new UnauthorizedException('Google sign-in failed. Please try again.');
+    }
+    const clientIds = (
+      process.env.GOOGLE_CLIENT_IDS ?? GOOGLE_WEB_CLIENT_ID
+    ).split(',').map((id) => id.trim());
+    if (
+      !clientIds.includes(claims.aud) ||
+      !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss) ||
+      String(claims.email_verified) !== 'true' ||
+      !claims.email
+    ) {
+      throw new UnauthorizedException('Google sign-in failed. Please try again.');
+    }
+    return claims;
+  }
+
+  /** Creates the user, its distributor and the free trial plan in one flush. */
+  private async createAccount(
+    fields: Partial<User> & { email: string; passwordHash: string },
+    dairyName: string,
+  ) {
+    const em = this.users.getEntityManager();
+    const user = this.users.create({
+      uid: randomUUID(),
+      role: UserRole.DISTRIBUTOR,
+      isActive: true,
+      ...fields,
+      name: `${fields.firstName ?? ''} ${fields.lastName ?? ''}`.trim(),
+    } as User);
+    const distributor = this.distributors.create({
+      did: randomUUID(),
+      dairyName,
+      user,
+      isActive: true,
+    });
+    // Every distributor starts on the free trial with its messages.
+    const plan = em.create(DistributorPlan, {
+      pid: randomUUID(),
+      distributor,
+      trialStartedAt: new Date(),
+      messagesLeft: currentPlanCatalog().trial.messages,
+      messagesUsed: 0,
+    });
+    em.persist([user, distributor, plan]);
+    await em.flush();
+    return { user, distributor };
   }
 
   /** Checks email (or phone) and password, and returns a distributor token. */
