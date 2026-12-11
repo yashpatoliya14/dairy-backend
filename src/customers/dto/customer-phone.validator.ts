@@ -69,7 +69,7 @@ export function IsCustomerPhoneNumber(validationOptions?: ValidationOptions) {
       validator: {
         /** Empty is allowed; otherwise it must be a valid phone number. */
         validate(value: any, _args: ValidationArguments) {
-          return isValidCustomerPhone(value);
+          return (typeof value === 'string' && value.trim() === '') || isValidCustomerPhone(value);
         },
       },
     });

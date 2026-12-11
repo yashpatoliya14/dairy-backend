@@ -88,3 +88,17 @@ describe('Customer Phone Number Validation', () => {
     });
   });
 });
+
+describe('Customer mobile number is optional', () => {
+  it('accepts a customer without a mobile number, or with an empty one, but not a bad one', async () => {
+    const { plainToInstance } = await import('class-transformer');
+    const { validate } = await import('class-validator');
+    const { CreateCustomerDto } = await import('../src/customers/dto/create-customer.dto.js');
+    const { UpdateCustomerDto } = await import('../src/customers/dto/update-customer.dto.js');
+    const base = { name: 'Haresh', notificationChannel: 'whatsapp' };
+    expect(await validate(plainToInstance(CreateCustomerDto, base))).toHaveLength(0);
+    expect(await validate(plainToInstance(CreateCustomerDto, { ...base, phoneNumber: '' }))).toHaveLength(0);
+    expect(await validate(plainToInstance(UpdateCustomerDto, { phoneNumber: '' }))).toHaveLength(0);
+    expect(await validate(plainToInstance(CreateCustomerDto, { ...base, phoneNumber: '12345' }))).not.toHaveLength(0);
+  });
+});

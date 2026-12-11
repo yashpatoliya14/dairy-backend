@@ -60,6 +60,13 @@ export type OtherItem = {
 const INDIC_MARK_GAP =
   /[ \t]+(?=[ऀ-ःऺ-ॏ॑-ॗॢॣઁ-ઃ઼ા-્ૢૣ])|(?<=[्્])[ \t]+(?=[क-हक़-य़ક-હ])/g;
 
+/** Below this Tesseract confidence (0-100) a scanned row is marked for the user to check. */
+const LOW_OCR_CONFIDENCE = 60;
+
+/** Sent when no milk card was found in the uploaded photos. */
+const NOT_A_CARD_MESSAGE =
+  'This photo does not look like a milk card. Upload a clear photo of a milk card that shows the customer name and mobile or milk.';
+
 @Injectable()
 export class CustomersService {
   constructor(
@@ -171,7 +178,7 @@ export class CustomersService {
           uniqueNumber: assignedNum,
           liters,
           price,
-          phoneNumber: cleanPhone,
+          phoneNumber: cleanPhone || undefined,
           notificationChannel: (dto.notificationChannel ||
             'whatsapp') as NotificationChannel,
           isActive: true,
@@ -230,6 +237,8 @@ export class CustomersService {
     phoneNumber: string;
     liters: number;
     price: number;
+    /** True when a value was guessed (no label) or OCR was unsure: the user should check this row. */
+    needsReview: boolean;
   } | null {
     const convertDigits = (str: string): string => {
       const map: Record<string, string> = {
@@ -319,6 +328,7 @@ export class CustomersService {
 
     // 1. Mobile Phone Number (10-digit Indian mobile starting with 6-9)
     let extractedPhone = '';
+    let phoneFromLabel = false;
     const phoneLabelLineRegex =
       /(?:mobile|mob\.?|phone|contact|mo\.?|whatsapp|મોબાઈલ|મોબાઇલ|મો\.?|ફોન|વોટ્સએપ|मोबाइल|मो\.?|फ़ोन|फोन|संपर्क)/i;
     for (const line of lines) {
@@ -329,12 +339,13 @@ export class CustomersService {
         digits.match(/(?:^|91|0)([6-9]\d{9})/);
       if (m) {
         extractedPhone = m[1];
+        phoneFromLabel = true;
         break;
       }
     }
     if (!extractedPhone) {
       const phoneMatch = text.match(
-        /(?:(?:\+?91|0)[\s-]?)?([6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})(?!\d)/,
+        /(?<!\d)(?:(?:\+?91|0)[\s-]?)?([6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})(?!\d)/,
       );
       if (phoneMatch) {
         extractedPhone = phoneMatch[1].replace(/[\s-]/g, '');
@@ -344,9 +355,9 @@ export class CustomersService {
     // 2. Liters (daily milk quantity) - skip price/rate lines to avoid confusing ₹60/Liter with 60L
     let extractedLiters: number | null = null;
     const priceLineHintRegex =
-      /(?:rate|price|rs\.?|₹|ભાવ|દર|રૂ\.?|રકમ|दर|भाव|कीमत|रु\.?)/i;
+      /(?<![A-Za-z\u0A80-\u0AFF\u0900-\u097F])(?:rate|price|rs\.?|₹|ભાવ|દર|રૂ\.?|રકમ|दर|भाव|कीमत|रु\.?)/i;
     const litersLabelRegex =
-      /(?:daily\s*milk|daily\s*(?:qty|quantity)|milk\s*(?:qty|quantity)?|liters?|ltrs?|ltr|દૈનિક\s*દૂધ|દૈનિક\s*જથ્થો|દૈનિક\s*જથૂથો|દૂધનો\s*જથ્થો|દૂધ|જથ્થો|જથૂથો|લિટર|લીટર|લટિર|दैनिक\s*दूध|दूध\s*की\s*मात्रा|दूध|मात्रा|लीटर|लिटर|लटिर)\s*[:=\-|.\s]*([0-9]+(?:[.,][0-9]+)?)\s*(ml|મિલી|મિ\.લી|मि\.?ली\.?)?/i;
+      /(?<![A-Za-z\u0A80-\u0AFF\u0900-\u097F])(?:daily\s*milk|daily\s*(?:qty|quantity)|milk\s*(?:qty|quantity)?|liters?|ltrs?|ltr|દૈનિક\s*દૂધ|દૈનિક\s*જથ્થો|દૈનિક\s*જથૂથો|દૂધનો\s*જથ્થો|દૂધ|જથ્થો|જથૂથો|લિટર|લીટર|લટિર|दैनिक\s*दूध|दूध\s*की\s*मात्रा|दूध|मात्रा|लीटर|लिटर|लटिर)\s*[:=\-|.\s]*([0-9]+(?:[.,][0-9]+)?)\s*(ml|મિલી|મિ\.લી|मि\.?ली\.?)?/i;
     const litersUnitRegex =
       /([0-9]+(?:[.,][0-9]+)?)\s*(?:liters?|ltrs?|ltr|લિં?ટર|લીટર|લટિર|લી\.|લિ\.|लीटर|लिटर|लटिर|ली\.|लि\.|ml|મિલી|मि\.?ली\.?)/i;
 
@@ -372,7 +383,7 @@ export class CustomersService {
     // 3. Rate / Price per liter
     let extractedPrice: number | null = null;
     const priceRegex =
-      /(?:rate(?:\s*per\s*liter)?|price|rs\.?|₹|ભાવ|દર|રૂ\.?|ર\.|दर|भाव|कीमत|रु\.?)\s*[:=\-|.\s]*([0-9]+(?:[.,][0-9]+)?)/i;
+      /(?<![A-Za-z\u0A80-\u0AFF\u0900-\u097F])(?:rate(?:\s*per\s*liter)?|price|rs\.?|₹|ભાવ|દર|રૂ\.?|ર\.|दर|भाव|कीमत|रु\.?)\s*[:=\-|.\s]*([0-9]+(?:[.,][0-9]+)?)/i;
     for (const line of lines) {
       const lineDigits = line.replace(/\D/g, '');
       if (extractedPhone && lineDigits.includes(extractedPhone)) continue;
@@ -434,6 +445,7 @@ export class CustomersService {
     };
 
     let extractedName = '';
+    let nameFromLabel = false;
     const multiWordNameLabelRegex =
       /(?:customer\s*name|cust\.?\s*name|member\s*name|holder\s*name|client\s*name|account\s*holder|name\s*of\s*(?:the\s*)?worker|worker\s*name|ગ્રાહકનું\s*નામ|ગ્રાહક\s*નું\s*નામ|ગ્રાહક\s*નામ|સભ્યનું\s*નામ|ग्राहक\s*का\s*नाम|ग्राहक\s*नाम|सदस्य\s*का\s*नाम)\s*[:=\-|.\s]+(.+)$/i;
     const singleWordGujHinNameRegex =
@@ -455,6 +467,7 @@ export class CustomersService {
         const cand = cleanCandidate(match[1]);
         if (cand) {
           extractedName = cand;
+          nameFromLabel = true;
           break;
         }
       }
@@ -462,14 +475,22 @@ export class CustomersService {
         const cand = cleanCandidate(lines[idx + 1]);
         if (cand) {
           extractedName = cand;
+          nameFromLabel = true;
           break;
         }
       }
     }
 
-    // Fallback for unlabelled / cropped milk cards. Without phone or milk quantity, only accept a
-    // 2-4 word Gujarati/Hindi line (raw handwritten name) so English UI screenshots stay rejected.
-    const hasCardSignal = Boolean(extractedPhone) || extractedLiters !== null;
+    // Fallback for unlabelled / cropped milk cards: a name line is only taken when the photo
+    // also shows something from a milk card (mobile, milk, price or a card heading). A line of
+    // words alone (a shop sign, a chat, a photo of anything) is not a card.
+    const cardHeadingRegex =
+      /(?:milk\s*card|dudh\s*card|દૂધ\s*કાર્ડ|दूध\s*कार्ड)/i;
+    const hasCardSignal =
+      Boolean(extractedPhone) ||
+      extractedLiters !== null ||
+      extractedPrice !== null ||
+      cardHeadingRegex.test(text);
     if (!extractedName) {
       const nonPersonHintRegex =
         /(?:dairy|ડેરી|डेयरी|farm|ફાર્મ|फार्म|milk|દૂધ|दूध|road|રોડ|रोड|nagar|નગર|नगर|society|સોસાયટી|सोसायटी|apt|apartment|એપાર્ટમેન્ટ|flat|ફ્લેટ|फ्लैट|village|ગામ|गांव|rajkot|ahmedabad|surat|vadodara|jaipur|bhavnagar|jamnagar|cow|buffalo|ગાય|ભેંસ|गाय|भैंस|address|સરનામું|पता|date|તારીખ|दिनांक|bill|total|કુલ|कुल)/i;
@@ -489,14 +510,7 @@ export class CustomersService {
         if (nonPersonHintRegex.test(line)) continue;
         const cand = cleanCandidate(line);
         const words = cand.split(' ').filter(Boolean);
-        const rawIndicName =
-          words.length >= 2 && /^[઀-૿ऀ-ॿ‌‍\s.'-]+$/.test(cand);
-        if (
-          cand &&
-          words.length >= 1 &&
-          words.length <= 4 &&
-          (hasCardSignal || rawIndicName)
-        ) {
+        if (cand && words.length >= 1 && words.length <= 4 && hasCardSignal) {
           extractedName = cand;
           break;
         }
@@ -513,6 +527,8 @@ export class CustomersService {
       phoneNumber: extractedPhone,
       liters: extractedLiters ?? defaults.defaultLiters,
       price: extractedPrice ?? defaults.defaultPrice,
+      needsReview:
+        !nameFromLabel || (Boolean(extractedPhone) && !phoneFromLabel),
     };
   }
 
@@ -542,6 +558,7 @@ export class CustomersService {
       price: number;
       uniqueNumber: string;
       notificationChannel: string;
+      needsReview: boolean;
     }> = [];
 
     let rejectedCount = 0;
@@ -580,6 +597,8 @@ export class CustomersService {
                 rotateAuto: true,
               });
               const rawOcrText = ocrResult?.data?.text || '';
+              // Tesseract's 0-100 trust in what it read; blurry or odd photos score low.
+              const ocrConfidence = Number(ocrResult?.data?.confidence ?? 100);
               const parsed = this.parseScannedCardText(rawOcrText, {
                 defaultLiters,
                 defaultPrice,
@@ -602,6 +621,8 @@ export class CustomersService {
                 price: parsed.price,
                 uniqueNumber: assignedNum,
                 notificationChannel: 'whatsapp',
+                needsReview:
+                  parsed.needsReview || ocrConfidence < LOW_OCR_CONFIDENCE,
               });
             } catch (err: any) {
               this.logger.warn(
@@ -619,8 +640,7 @@ export class CustomersService {
     if (extractedCustomers.length === 0) {
       return {
         success: false,
-        message:
-          'કાર્ડમાંથી ગ્રાહકનું નામ ડિટેક્ટ થઈ શક્યું નથી. કૃપા કરીને સ્પષ્ટ ગ્રાહકનું નામ ધરાવતું દૂધ કાર્ડ અપલોડ કરો.',
+        message: NOT_A_CARD_MESSAGE,
         extractedCount: 0,
         customers: [],
         rejectedCount,
@@ -632,6 +652,7 @@ export class CustomersService {
     return {
       success: true,
       extractedCount: extractedCustomers.length,
+      reviewCount: extractedCustomers.filter((c) => c.needsReview).length,
       customers: extractedCustomers,
       rejectedCount,
       nextCustomerNumber: nextNum,
@@ -657,7 +678,7 @@ export class CustomersService {
       uniqueNumber,
       liters: dto.liters ?? settings.defaultLiters,
       price: dto.price ?? settings.defaultPrice,
-      phoneNumber: dto.phoneNumber.trim(),
+      phoneNumber: dto.phoneNumber?.trim() || undefined,
       notificationChannel: dto.notificationChannel as NotificationChannel,
       isActive: true,
     });
@@ -681,8 +702,9 @@ export class CustomersService {
     if (dto.name !== undefined) customer.name = dto.name.trim();
     if (dto.liters !== undefined) customer.liters = dto.liters;
     if (dto.price !== undefined) customer.price = dto.price;
+    // An empty mobile number removes it.
     if (dto.phoneNumber !== undefined)
-      customer.phoneNumber = dto.phoneNumber.trim();
+      customer.phoneNumber = dto.phoneNumber?.trim() || (null as unknown as undefined);
     if (dto.notificationChannel !== undefined) {
       customer.notificationChannel =
         dto.notificationChannel as NotificationChannel;

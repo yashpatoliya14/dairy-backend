@@ -24,10 +24,11 @@ export class CreateCustomerDto {
   @Min(0)
   price!: number;
 
+  /** Optional: some customers have no mobile (their bill is shown in person). */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @IsCustomerPhoneNumber()
-  phoneNumber!: string;
+  phoneNumber?: string;
 
   @IsIn(['sms', 'whatsapp'])
   notificationChannel!: 'sms' | 'whatsapp';

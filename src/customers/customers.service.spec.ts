@@ -593,9 +593,7 @@ describe('CustomersService - Milk Entries & Card', () => {
     expect(result.success).toBe(false);
     expect(result.customers.length).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.message).toContain(
-      'કાર્ડમાંથી ગ્રાહકનું નામ ડિટેક્ટ થઈ શક્યું નથી',
-    );
+    expect(result.message).toContain('does not look like a milk card');
   });
 
   it('parseScannedCardText rejoins conjuncts and vowel signs that OCR split apart', () => {
@@ -631,6 +629,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9898022342',
       liters: 2.5,
       price: 70,
+      needsReview: false,
     });
 
     const hin = service.parseScannedCardText(
@@ -642,6 +641,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9876543210',
       liters: 2,
       price: 50, // dairy default
+      needsReview: false,
     });
 
     const engNoMilk = service.parseScannedCardText(
@@ -653,6 +653,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9904062345',
       liters: 1.5, // dairy default
       price: 50, // dairy default
+      needsReview: false,
     });
 
     // Real Tesseract output for raw Gujarati cards (૨ misread as ર, visarga colon, no space, name only)
@@ -666,6 +667,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9898022342',
       liters: 2,
       price: 50,
+      needsReview: false,
     });
     expect(
       service.parseScannedCardText(
@@ -677,6 +679,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9876543210',
       liters: 1.5,
       price: 50,
+      needsReview: false,
     });
     expect(
       service.parseScannedCardText('રમેશભાઈ પટેલ\n૯૮૯૮૦૨ર૩૪ર\n', defaults),
@@ -685,6 +688,7 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '9898022342',
       liters: 1.5,
       price: 50,
+      needsReview: true, // name and mobile have no label: the user checks them
     });
     expect(
       service.parseScannedCardText('નામ:મહેશભાઈ જોશી\nલિટર ૧.૫\n', defaults),
@@ -693,17 +697,48 @@ describe('CustomersService - Milk Entries & Card', () => {
       phoneNumber: '',
       liters: 1.5,
       price: 50,
+      needsReview: false,
     });
-    expect(service.parseScannedCardText('હિતેશ પરમાર\n', defaults)).toEqual({
+    // Words alone, with nothing from a milk card, are not a card (a sign, a chat, any photo).
+    expect(service.parseScannedCardText('હિતેશ પરમાર\n', defaults)).toBeNull();
+    expect(
+      service.parseScannedCardText('જય શ્રી કૃષ્ણ\nશુભ સવાર', defaults),
+    ).toBeNull();
+    // ...but the same name on a photo with a milk card heading is a card, marked for checking.
+    expect(
+      service.parseScannedCardText('દૂધ કાર્ડ\nહિતેશ પરમાર\n', defaults),
+    ).toEqual({
       name: 'હિતેશ પરમાર',
       phoneNumber: '',
       liters: 1.5,
       price: 50,
+      needsReview: true,
     });
     expect(
       service.parseScannedCardText('ભાવ ર. ૭૦\nનામ સુરેશ પરમાર', defaults)
         ?.price,
     ).toBe(70);
+
+    // "rs" at the end of a word is not a price ("Customers 10" is not ₹10).
+    expect(
+      service.parseScannedCardText(
+        'Customers 10\nName: Pooja Parmar\nMobile 9904062345',
+        defaults,
+      )?.price,
+    ).toBe(50);
+    // A mobile number is not cut out of a longer number (account no., Aadhaar...).
+    expect(
+      service.parseScannedCardText(
+        'Name: Pooja Parmar\nA/c 123987654321099',
+        defaults,
+      ),
+    ).toEqual({
+      name: 'Pooja Parmar',
+      phoneNumber: '',
+      liters: 1.5,
+      price: 50,
+      needsReview: false,
+    });
 
     // Rejects phone-only / screenshot text without valid customer name
     expect(
