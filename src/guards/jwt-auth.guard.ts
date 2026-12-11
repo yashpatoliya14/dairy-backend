@@ -52,6 +52,8 @@ export class JwtAuthGuard implements CanActivate {
       payload = this.jwtService.verify<AuthenticatedUser>(
         header.slice('Bearer '.length),
       );
+      // A Google setup token (purpose, no sub) is not a login.
+      if (!payload?.sub || (payload as { purpose?: string }).purpose) throw new Error();
       request.user = payload;
     } catch {
       throw new UnauthorizedException('Invalid or expired token');

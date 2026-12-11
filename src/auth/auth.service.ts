@@ -19,6 +19,7 @@ import { currentPlanCatalog } from '../distributors/plan.js';
 import { User, UserRole } from '../entities/user.entity.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { GoogleCompleteDto } from './dto/google-login.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
@@ -38,6 +39,9 @@ import {
 /** The Web OAuth client the app passes as serverClientId; GOOGLE_CLIENT_IDS (comma-separated) overrides it. */
 const GOOGLE_WEB_CLIENT_ID =
   '194931445554-lk6nnuelqbb8jtgapq8so9a4vdtjd5g3.apps.googleusercontent.com';
+
+/** JWT purpose of the token that lets /auth/google/complete create a Google account. */
+const GOOGLE_SETUP = 'google-setup';
 
 /** The ID token fields Google's tokeninfo returns that sign-in uses. */
 interface GoogleClaims {
@@ -186,8 +190,10 @@ export class AuthService {
   }
 
   /**
-   * Signs in with a Google ID token; creates the account (verified, on the trial) the first time.
-   * An email already registered with the signup form is refused. needsSetup: the app asks for dairy name and mobile.
+   * Signs in with a Google ID token. A new email gets no account yet: needsSetup plus a short-lived
+   * setupToken, and POST /auth/google/complete creates it when the setup page is submitted.
+   * An existing account with that email is signed in (Google proved the owner) and remembered as linked.
+   * needsSetup on an existing account: it was made by an older app and still has no mobile number.
    */
   async googleLogin(idToken: string) {
     const google = await this.verifyGoogleIdToken(idToken);
@@ -196,24 +202,27 @@ export class AuthService {
     if (!user) {
       const firstName = google.given_name?.trim() || email.split('@')[0];
       const lastName = google.family_name?.trim() || '';
-      const created = await this.createAccount(
-        {
-          email,
-          // No password: the owner can set one later with Forgot password.
-          passwordHash: await bcrypt.hash(randomUUID(), 12),
-          firstName,
-          lastName,
-          emailVerified: true,
-          authProvider: 'google',
-        },
-        `${firstName} Dairy`,
-      );
-      return { ...this.issueToken(created.user, created.distributor), needsSetup: true };
+      return {
+        needsSetup: true,
+        setupToken: this.jwtService.sign(
+          { purpose: GOOGLE_SETUP, email },
+          { expiresIn: '30m' },
+        ),
+        user: { email, firstName, lastName },
+      };
     }
-    if (user.authProvider !== 'google') {
-      throw new ConflictException(
-        'Email is already registered. Please log in with your email and password.',
-      );
+    if (user.authProvider === 'email') {
+      if (!user.emailVerified) {
+        // Someone may have signed up with this email without owning it: the Google owner takes the
+        // account, and the password that someone set stops working (Forgot password sets a new one).
+        user.emailVerified = true;
+        user.passwordHash = await bcrypt.hash(randomUUID(), 12);
+        user.verificationCodeHash = undefined;
+        user.verificationExpiresAt = undefined;
+        user.authProvider = 'google';
+      } else {
+        user.authProvider = 'email+google';
+      }
     }
     const distributor = await this.distributors.findOne({ user });
     if (!distributor) {
@@ -226,7 +235,59 @@ export class AuthService {
         'Your distributor account has been deactivated. Please contact support.',
       );
     }
+    await this.users.getEntityManager().flush();
     return { ...this.issueToken(user, distributor), needsSetup: !user.phoneNumber };
+  }
+
+  /** POST /auth/google/complete: the setup page was submitted, so create user, dairy and trial now. */
+  async completeGoogleSignup(dto: GoogleCompleteDto) {
+    let email: string;
+    try {
+      const claims = this.jwtService.verify<{ purpose?: string; email?: string }>(
+        dto.setupToken,
+      );
+      if (claims.purpose !== GOOGLE_SETUP || !claims.email) throw new Error();
+      email = claims.email;
+    } catch {
+      throw new UnauthorizedException(
+        'Sign-in expired. Please tap Continue with Google again.',
+      );
+    }
+    // Submitted twice, or the account was made meanwhile: sign in to it, never make a second one.
+    const existing = await this.users.findOne({ email });
+    if (existing) {
+      const distributor = await this.distributors.findOne({ user: existing });
+      if (!distributor || !distributor.isActive || existing.isActive === false)
+        throw new UnauthorizedException(
+          'Your distributor account has been deactivated. Please contact support.',
+        );
+      return this.issueToken(existing, distributor);
+    }
+    const rawPhone = dto.phoneNumber.trim();
+    if (!isPhoneNumber(rawPhone)) {
+      throw new BadRequestException('Please enter a valid 10-15 digit mobile number');
+    }
+    if (
+      await this.users.findOne({ phoneNumber: { $in: getPhoneSearchVariants(rawPhone) } })
+    ) {
+      throw new ConflictException(
+        'This mobile number is already in use by another account',
+      );
+    }
+    const { user, distributor } = await this.createAccount(
+      {
+        email,
+        // No password: Continue with Google signs in; Forgot password can set one.
+        passwordHash: await bcrypt.hash(randomUUID(), 12),
+        firstName: dto.firstName.trim(),
+        lastName: dto.lastName?.trim() ?? '',
+        phoneNumber: normalizePhone(rawPhone),
+        emailVerified: true,
+        authProvider: 'google',
+      },
+      dto.dairyName.trim(),
+    );
+    return this.issueToken(user, distributor);
   }
 
   /** Asks Google to check the ID token's signature and expiry, then checks it was made for this app. */
@@ -255,7 +316,7 @@ export class AuthService {
     return claims;
   }
 
-  /** Creates the user, its distributor and the free trial plan in one flush. */
+  /** Creates the user, its distributor and the free trial plan in one flush (one transaction). */
   private async createAccount(
     fields: Partial<User> & { email: string; passwordHash: string },
     dairyName: string,
@@ -325,7 +386,12 @@ export class AuthService {
     }
 
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
-      throw new UnauthorizedException('Invalid credentials');
+      // A Google-made account has no password the owner knows.
+      throw new UnauthorizedException(
+        user?.authProvider === 'google'
+          ? 'This account uses Google sign-in. Tap Continue with Google.'
+          : 'Invalid credentials',
+      );
     }
 
     // Also for mobile-number logins: otherwise an unverified signup (anyone's email) could sign in.
@@ -539,6 +605,8 @@ export class AuthService {
     }
     this.otpFailures.delete(`reset:${email}`);
     user.passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    // A Google account now has a password too.
+    if (user.authProvider === 'google') user.authProvider = 'email+google';
     user.resetCodeHash = undefined;
     user.resetExpiresAt = undefined;
     await this.users.getEntityManager().flush();

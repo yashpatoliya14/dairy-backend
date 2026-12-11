@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import type { AuthenticatedUser } from './auth.types.js';
 import { Limits, RateLimit } from '../guards/rate-limit.guard.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
-import { GoogleLoginDto } from './dto/google-login.dto.js';
+import { GoogleCompleteDto, GoogleLoginDto } from './dto/google-login.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { ResendVerificationDto } from './dto/resend-verification.dto.js';
@@ -75,6 +75,13 @@ export class AuthController {
   @RateLimit(...Limits.google)
   google(@Body() dto: GoogleLoginDto) {
     return this.authService.googleLogin(dto.idToken);
+  }
+
+  /** POST /auth/google/complete: setup page submitted; creates the Google account and signs in. */
+  @Post('google/complete')
+  @RateLimit(...Limits.google)
+  googleComplete(@Body() dto: GoogleCompleteDto) {
+    return this.authService.completeGoogleSignup(dto);
   }
 
   /** POST /auth/admin/login: admin panel login. */
