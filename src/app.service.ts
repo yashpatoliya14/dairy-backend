@@ -25,20 +25,31 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.39',
-  build: 101,
-  apk: 'DairyDesk_v1.1.39_Dev.apk',
-  size: '69.8 MB',
+  version: '1.1.40',
+  build: 102,
+  apk: 'DairyDesk_v1.1.40_Dev.apk',
+  size: '70.0 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Continue with Google: your account is made only when you finish the setup page. Going back makes no account\n' +
+  '• An email account can also use Continue with Google. A Google account that tries a password is told to tap Continue with Google\n' +
+  '• New accounts first set the default milk (liters) and price for 1 liter\n' +
+  '• Voice entry: one mic for English, Hindi and Gujarati. Say a customer name or number ("10"), pick the customer, then Default entry or Edit. Nothing saves by itself, and the mic no longer stops and starts again\n' +
+  '• Buttons like Entry and Add customer open every time you tap them\n' +
+  '• Customers: tap a customer to add milk, Details button for the rest, Add customer button at the top (no longer covers the last customer)\n' +
+  '• Mobile number is optional for customers. WhatsApp sending skips customers without one\n' +
+  '• New entries, payments and customers show on every screen right away, no pull to refresh\n' +
+  '• Open in WhatsApp: choose WhatsApp or WhatsApp Business once (change it in Settings > WhatsApp app), for text and PDF\n' +
+  '• Send bill: the send buttons stay visible at the bottom\n' +
+  '• Plans: buying the plan you already have is a renewal at full price, starting when your current plan ends\n' +
+  '• Bulk add from card photos: photos that are not milk cards are rejected, unclear cards are marked Check\n' +
+  '• Messages: Select all is always shown. Home does not scroll when everything fits; cards show "View". Shorter bottom bar names\n' +
   '• After Continue with Google: one page to check your name and add your dairy name and mobile number\n' +
-  '• An email already registered with a password cannot use Continue with Google: log in with your email and password\n' +
   '• Continue with Google: sign in with one tap on the login screen, no email code needed. First time? It creates your account and dairy\n' +
   '• Voice entry keeps listening: say one customer after another, the mic stays on until you tap Cancel or press back\n' +
   '• Clearer WhatsApp messages: "sent" or "not sent" with the reason (no internet, wrong mobile number, number not on WhatsApp)\n' +
-  '• New voice entry: tap the mic in the middle of the bottom bar and say "Rameshbhai nu 1 liter add karo" (English, Hindi or Gujarati): the entry saves by itself\n' +
   '• If this update does not install: check no entries are waiting to sync, then uninstall Dairy Desk Dev and install it again (this version uses the final Dairy Desk signing key)\n' +
   '• Bulk add from card photos reads Hindi and Gujarati names better (joined letters like ક્ષ, श्र), and sideways photos\n' +
   '• Bulk add accepts Gujarati and Hindi digits in mobile number, liters and price\n' +
@@ -92,7 +103,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.39_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.40_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
