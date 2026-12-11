@@ -13,6 +13,7 @@ import {
   applyTopup,
   downgradeReason,
   hmacValid,
+  isRenewal,
   parseSelection,
   parseTopup,
   resetPlan,
@@ -152,12 +153,16 @@ describe('plan period', () => {
     expect(planBlockReason(p, 'bill', 1)).toMatch(/plan has ended/);
   });
 
-  it('renewal is always the purchase date plus the period, even with days left', () => {
+  it('a new plan starts on the purchase date; the same plan bought early is added after the current one', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard' }), now); // renews 2027-04-01
     const later = new Date(now.getTime() + 20 * day); // 2027-03-21, 11 days still left
-    applySelection(d, sel({ tier: 'standard' }), later);
-    expect(planSummary(d, later).renewsAt).toBe('2027-04-21T10:00:00.000Z');
+    applySelection(d, sel({ tier: 'standard' }), later); // same plan: a renewal
+    expect(planSummary(d, later)).toMatchObject({
+      status: 'active',
+      tier: 'standard',
+      renewsAt: '2027-05-01T10:00:00.000Z',
+    });
     applySelection(
       d,
       sel({ tier: 'custom', customers: 5000, periodMonths: 12 }),
@@ -275,12 +280,49 @@ describe('upgrades', () => {
     });
   });
 
-  it('blocks a switch the current credit already covers', () => {
+  it('the same running plan again is a renewal at full price from the renewal date, never "pay ₹1"', () => {
     const d: PlanFields = { createdAt: old };
     applySelection(d, sel({ tier: 'standard', periodMonths: 12 }), now); // just paid ₹2149
     expect(
-      upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now).blocked,
-    ).toMatch(/already covers/);
+      upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now),
+    ).toMatchObject({
+      credit: 0,
+      payNow: 2149,
+      renewal: true,
+      startsAt: '2028-03-01T10:00:00.000Z',
+      blocked: null,
+    });
+    // Another period or tier is not the same plan: the usual upgrade with credit.
+    const up = upgradeQuote(d, sel({ tier: 'custom', customers: 300, periodMonths: 12 }), now);
+    expect(up).toMatchObject({ renewal: false, startsAt: null });
+    expect(up.credit).toBe(2149);
+  });
+
+  it('Custom is the same plan only with the same customers', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'custom', customers: 300 }), now);
+    expect(isRenewal(d, sel({ tier: 'custom', customers: 300 }), now)).toBe(true);
+    expect(isRenewal(d, sel({ tier: 'custom', customers: 400 }), now)).toBe(false);
+    expect(
+      isRenewal(d, sel({ tier: 'custom', customers: 300, periodMonths: 12 }), now),
+    ).toBe(false);
+    // A lapsed plan is bought again from the payment day, not renewed from the past.
+    expect(
+      isRenewal(d, sel({ tier: 'custom', customers: 300 }), new Date('2027-06-01T00:00:00Z')),
+    ).toBe(false);
+  });
+
+  it('a renewal adds its messages, keeps what is left, and an upgrade later credits both paid periods', () => {
+    const d: PlanFields = { createdAt: old };
+    applySelection(d, sel({ tier: 'starter' }), now); // ₹99, 100 messages, to 2027-04-01
+    d.messagesLeft = 60;
+    d.messagesUsed = 40;
+    applySelection(d, sel({ tier: 'starter' }), now); // renewal: 2027-04-01 -> 2027-05-01
+    expect(d).toMatchObject({ messagesLeft: 160, messagesUsed: 0 });
+    expect(planSummary(d, now).renewsAt).toBe('2027-05-01T10:00:00.000Z');
+    expect(planSummary(d, new Date('2027-04-15T00:00:00Z')).status).toBe('active');
+    // 61 paid days left of a 30-day period: ₹99 × 61/30 = ₹201.3, rounded down.
+    expect(upgradeQuote(d, sel({ tier: 'standard', periodMonths: 12 }), now).credit).toBe(201);
   });
 });
 

@@ -132,7 +132,11 @@ export function downgradeReason(
   return null;
 }
 
-/** Share (0..1) of the active paid plan's period still left; 0 when there is no such plan. */
+/**
+ * Paid periods of the active plan still left, as a share of one period: 0..1 normally, above 1
+ * when a renewal was bought early (its period starts after the current one), so the credit
+ * counts every paid day still to come. 0 when there is no such plan.
+ */
 function periodShareLeft(d: PlanFields, now: Date): number {
   const cur = planSummary(d, now);
   if (cur.status !== 'active' || !cur.renewsAt || !d.planStartedAt) return 0;
@@ -140,7 +144,23 @@ function periodShareLeft(d: PlanFields, now: Date): number {
   const end = new Date(cur.renewsAt).getTime();
   const left = end - now.getTime();
   if (left <= 0 || end <= start) return 0;
-  return Math.min(1, left / (end - start));
+  return left / (end - start);
+}
+
+/**
+ * True when `s` is the plan the dairy has now and it is still running: the same tier and
+ * period (and, for Custom, the same customers). Buying it is a renewal at full price that
+ * starts when the current period ends, never an "upgrade" with credit.
+ */
+export function isRenewal(
+  d: PlanFields,
+  s: PlanSelection,
+  now = new Date(),
+): boolean {
+  const cur = planSummary(d, now);
+  if (cur.status !== 'active' || !cur.tier || !cur.renewsAt) return false;
+  if (cur.tier !== s.tier || cur.periodMonths !== s.periodMonths) return false;
+  return s.tier !== 'custom' || cur.customers === selectionCustomers(s);
 }
 
 /**
@@ -169,6 +189,17 @@ export function upgradeQuote(
   cat: PlanCatalog = currentPlanCatalog(),
 ) {
   const q = quoteSelection(s, cat);
+  if (isRenewal(d, s, now)) {
+    // Same plan again: full price, added after the current period (no credit, no "pay ₹1").
+    return {
+      ...q,
+      credit: 0,
+      payNow: q.periodPrice,
+      renewal: true,
+      startsAt: planSummary(d, now).renewsAt,
+      blocked: q.periodPrice < 1 ? 'This plan cannot be bought online.' : null,
+    };
+  }
   const blocked = downgradeReason(d, s, now);
   const credit = blocked ? 0 : Math.min(upgradeCredit(d, now), q.periodPrice);
   const payNow = Math.round((q.periodPrice - credit) * 100) / 100;
@@ -176,6 +207,8 @@ export function upgradeQuote(
     ...q,
     credit,
     payNow,
+    renewal: false,
+    startsAt: null as string | null,
     blocked:
       blocked ??
       (payNow < 1
@@ -212,15 +245,24 @@ export function grantPlanMessages(d: PlanFields, s: PlanSelection) {
 }
 
 /**
- * Turn on a paid selection. The new period always starts on the payment day, so the renewal
- * date is simply purchase date + 1 month (or + 1 year). Unused days of an older plan are not
- * carried over (product decision: a predictable renewal date).
+ * Turn on a paid selection. A new or upgraded plan starts on the payment day, so the renewal
+ * date is simply purchase date + 1 month (or + 1 year); the old plan's unused days were paid
+ * back as credit. Renewing the same running plan adds a period after the current one instead.
  */
 export function applySelection(
   d: PlanFields,
   s: PlanSelection,
   now = new Date(),
 ) {
+  if (isRenewal(d, s, now)) {
+    const renewsAt = planSummary(d, now).renewsAt!;
+    const terms = selectionTerms(s);
+    d.planTerms = terms;
+    d.planCustomers = terms.customers;
+    d.planStartedAt = new Date(renewsAt);
+    grantPlanMessages(d, { ...s, terms });
+    return;
+  }
   const start = now;
   // The upgrade credit already paid back the old plan's unused share, so its messages go too.
   d.messagesLeft = Math.max(
