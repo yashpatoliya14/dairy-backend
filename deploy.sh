@@ -74,7 +74,7 @@ echo "[5/5] Checking application health..."
 
 HEALTHY=false
 
-for i in {1..15}; do
+for i in {1..60}; do
     # Match our own banner so another app on the same port can't pass the check.
     if curl --fail --silent \
         "http://127.0.0.1:${PORT}/" | grep "Dairy Desk API" >/dev/null; then

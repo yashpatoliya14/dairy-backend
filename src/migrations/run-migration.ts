@@ -18,6 +18,17 @@ export async function runMigration() {
   console.log(
     'Running migration: creating message_logs and payment_entries tables...',
   );
+  // Was daily_message_logs; renamed in place (data kept) before the CREATE below can make an empty one.
+  // Skipped once message_logs exists: prod has both, and the failing rename blocked every change after 5 Dec.
+  try {
+    await client.query(`DO $$ BEGIN
+      IF to_regclass('public.daily_message_logs') IS NOT NULL AND to_regclass('public.message_logs') IS NULL THEN
+        ALTER TABLE public.daily_message_logs RENAME TO message_logs;
+      END IF;
+    END $$`);
+  } catch (err) {
+    console.error('[Migration] Rename of daily_message_logs failed:', (err as Error).message);
+  }
   const failed = await runEach(client, SCHEMA_SQL);
 
   // Launch plan catalog, only when there is none yet (admins edit it in the admin panel).
@@ -35,8 +46,6 @@ export async function runMigration() {
 }
 
 const SCHEMA_SQL = `
-    -- Was daily_message_logs; renamed in place (data kept) before the CREATE below can make an empty one.
-    ALTER TABLE IF EXISTS public.daily_message_logs RENAME TO message_logs;
     CREATE TABLE IF NOT EXISTS public.message_logs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       cid uuid NOT NULL REFERENCES public.customers(cid) ON DELETE CASCADE,
@@ -286,13 +295,23 @@ export function schemaStatements(sql = SCHEMA_SQL): string[] {
 }
 
 /**
- * Runs each statement on its own. Sent as one query they were one transaction, so a single statement
- * that failed on a database's data rolled back every other change, new columns included.
+ * Runs the schema in one round trip (fast boot). Sent as one query it is one transaction, so if any
+ * statement fails on this database's data, nothing applied: then each statement runs on its own, the
+ * failing ones are logged, and the rest still apply.
  */
 export async function runEach(
   client: { query: (sql: string) => Promise<unknown> },
   sql: string,
 ): Promise<number> {
+  try {
+    await client.query(sql);
+    return 0;
+  } catch (err) {
+    console.error(
+      '[Migration] Schema failed as one transaction, applying statement by statement:',
+      (err as Error).message,
+    );
+  }
   let failed = 0;
   for (const statement of schemaStatements(sql)) {
     try {
