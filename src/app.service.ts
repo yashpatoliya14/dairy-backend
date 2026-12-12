@@ -25,14 +25,20 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.42',
-  build: 104,
-  apk: 'DairyDesk_v1.1.42_Dev.apk',
-  size: '70.1 MB',
+  version: '1.1.43',
+  build: 105,
+  apk: 'DairyDesk_v1.1.43_Dev.apk',
+  size: '71.4 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Home: new header with the Dairy Desk logo and a good morning / afternoon / evening greeting\n' +
+  '• Voice entry: tap the mic to speak, tap again to stop. It listens once per tap, so no repeated beeps\n' +
+  '• Customers: "+ Entry" is on the left of every card, a smaller Add customer button, and a new quick menu (⋮)\n' +
+  '• Settings: new "Need more messages?" page to buy extra WhatsApp messages. Payment QR now follows your language\n' +
+  '• Choose a plan: cleaner page with less text\n' +
+  '• Bottom bar names fit on one line on small phones and with large text\n' +
   '• Faster: the app opens quicker and switching between tabs is smoother\n' +
   '• Customers list scrolls more smoothly and search shows results faster\n' +
   '• Messages tab loads when you first open it\n' +
@@ -52,10 +58,9 @@ const DEV_NOTES =
   '• Send bill: the send buttons stay visible at the bottom\n' +
   '• Plans: buying the plan you already have is a renewal at full price, starting when your current plan ends\n' +
   '• Bulk add from card photos: photos that are not milk cards are rejected, unclear cards are marked Check\n' +
-  '• Home does not scroll when everything fits; cards show "View". Shorter bottom bar names\n' +
+  '• Home does not scroll when everything fits. Shorter bottom bar names\n' +
   '• After Continue with Google: one page to check your name and add your dairy name and mobile number\n' +
   '• Continue with Google: sign in with one tap on the login screen, no email code needed. First time? It creates your account and dairy\n' +
-  '• Voice entry keeps listening: say one customer after another, the mic stays on until you tap Cancel or press back\n' +
   '• Clearer WhatsApp messages: "sent" or "not sent" with the reason (no internet, wrong mobile number, number not on WhatsApp)\n' +
   '• If this update does not install: check no entries are waiting to sync, then uninstall Dairy Desk Dev and install it again (this version uses the final Dairy Desk signing key)\n' +
   '• Bulk add from card photos reads Hindi and Gujarati names better (joined letters like ક્ષ, श्र), and sideways photos\n' +
@@ -110,7 +115,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.42_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.43_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
