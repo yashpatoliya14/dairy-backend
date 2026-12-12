@@ -25,14 +25,20 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.44',
-  build: 106,
-  apk: 'DairyDesk_v1.1.44_Dev.apk',
+  version: '1.1.45',
+  build: 107,
+  apk: 'DairyDesk_v1.1.45_Dev.apk',
   size: '71.4 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Every screen shows the Dairy Desk logo with the page name in the header (Customers now says Customers)\n' +
+  '• Profile: Delete account. Your data is kept: sign in again any time and the account is active again\n' +
+  '• Login: Dairy Desk logo, and a new Continue with Google button with the Google logo and its own loading spinner\n' +
+  '• Back on Customers, Messages or Settings goes to Home first; Back on Home asks to exit\n' +
+  '• Customer details: Delete customer is below WhatsApp Message (no longer in the header)\n' +
+  '• Settings: WhatsApp app choice and the build number removed\n' +
   '• Choose a plan: "Current plan" shows only on the period you bought (a monthly plan is no longer marked on Yearly)\n' +
   '• New plan cards: plan icon, clear price panel with the yearly saving, and a highlighted ring on the plan you pick\n' +
   '• Home: new header with the Dairy Desk logo and a good morning / afternoon / evening greeting\n' +
@@ -56,7 +62,7 @@ const DEV_NOTES =
   '• Customers: tap a customer to add milk, Details button for the rest, Add customer button at the top (no longer covers the last customer)\n' +
   '• Mobile number is optional for customers. WhatsApp sending skips customers without one\n' +
   '• New entries, payments and customers show on every screen right away, no pull to refresh\n' +
-  '• Open in WhatsApp: choose WhatsApp or WhatsApp Business once (change it in Settings > WhatsApp app), for text and PDF\n' +
+  '• Open in WhatsApp: choose WhatsApp or WhatsApp Business once, for text and PDF\n' +
   '• Send bill: the send buttons stay visible at the bottom\n' +
   '• Plans: buying the plan you already have is a renewal at full price, starting when your current plan ends\n' +
   '• Bulk add from card photos: photos that are not milk cards are rejected, unclear cards are marked Check\n' +
@@ -117,7 +123,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.44_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.45_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
