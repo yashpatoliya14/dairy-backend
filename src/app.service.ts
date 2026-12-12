@@ -25,14 +25,19 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.41',
-  build: 103,
-  apk: 'DairyDesk_v1.1.41_Dev.apk',
-  size: '70.0 MB',
+  version: '1.1.42',
+  build: 104,
+  apk: 'DairyDesk_v1.1.42_Dev.apk',
+  size: '70.1 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Faster: the app opens quicker and switching between tabs is smoother\n' +
+  '• Customers list scrolls more smoothly and search shows results faster\n' +
+  '• Messages tab loads when you first open it\n' +
+  '• Short notices (saved, deleted, errors) have a new look and show above open windows\n' +
+  '• Changing the language updates every tab straight away. The login screen always shows the language button\n' +
   '• Bigger search bars on Customers and Messages\n' +
   '• Messages: the Select all bar shows only after you tap Select, with a cleaner look and "selected" count\n' +
   '• Continue with Google: your account is made only when you finish the setup page. Going back makes no account\n' +
@@ -105,7 +110,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.41_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.42_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
