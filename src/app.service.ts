@@ -25,14 +25,16 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.40',
-  build: 102,
-  apk: 'DairyDesk_v1.1.40_Dev.apk',
+  version: '1.1.41',
+  build: 103,
+  apk: 'DairyDesk_v1.1.41_Dev.apk',
   size: '70.0 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Bigger search bars on Customers and Messages\n' +
+  '• Messages: the Select all bar shows only after you tap Select, with a cleaner look and "selected" count\n' +
   '• Continue with Google: your account is made only when you finish the setup page. Going back makes no account\n' +
   '• An email account can also use Continue with Google. A Google account that tries a password is told to tap Continue with Google\n' +
   '• New accounts first set the default milk (liters) and price for 1 liter\n' +
@@ -45,7 +47,7 @@ const DEV_NOTES =
   '• Send bill: the send buttons stay visible at the bottom\n' +
   '• Plans: buying the plan you already have is a renewal at full price, starting when your current plan ends\n' +
   '• Bulk add from card photos: photos that are not milk cards are rejected, unclear cards are marked Check\n' +
-  '• Messages: Select all is always shown. Home does not scroll when everything fits; cards show "View". Shorter bottom bar names\n' +
+  '• Home does not scroll when everything fits; cards show "View". Shorter bottom bar names\n' +
   '• After Continue with Google: one page to check your name and add your dairy name and mobile number\n' +
   '• Continue with Google: sign in with one tap on the login screen, no email code needed. First time? It creates your account and dairy\n' +
   '• Voice entry keeps listening: say one customer after another, the mic stays on until you tap Cancel or press back\n' +
@@ -103,7 +105,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.40_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.41_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
