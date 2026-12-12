@@ -86,6 +86,10 @@ export class User {
   @Property({ type: 'boolean', fieldName: 'is_active', default: true })
   isActive = true;
 
+  /** Set when the owner deletes the account in the app (soft delete); signing in again clears it. */
+  @Property({ type: 'datetime', fieldName: 'deleted_at', nullable: true })
+  deletedAt?: Date;
+
   @Property({
     type: 'datetime',
     fieldName: 'created_at',

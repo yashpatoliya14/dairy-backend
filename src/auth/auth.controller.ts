@@ -2,6 +2,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -96,6 +97,13 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   profile(@Req() request: Request & { user: AuthenticatedUser }) {
     return this.authService.profile(request.user.sub);
+  }
+
+  /** DELETE /auth/account: deletes the signed-in account (soft); signing in again restores it. */
+  @Delete('account')
+  @UseGuards(JwtAuthGuard)
+  deleteAccount(@Req() request: Request & { user: AuthenticatedUser }) {
+    return this.authService.deleteAccount(request.user.sub);
   }
 
   /** PATCH /auth/profile: updates name, phone or dairy name. */

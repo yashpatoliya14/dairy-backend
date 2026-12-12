@@ -235,8 +235,9 @@ export class AuthService {
         'Your distributor account has been deactivated. Please contact support.',
       );
     }
+    const restored = this.restore(user);
     await this.users.getEntityManager().flush();
-    return { ...this.issueToken(user, distributor), needsSetup: !user.phoneNumber };
+    return { ...this.issueToken(user, distributor), needsSetup: !user.phoneNumber, restored };
   }
 
   /** POST /auth/google/complete: the setup page was submitted, so create user, dairy and trial now. */
@@ -421,7 +422,25 @@ export class AuthService {
       );
     }
 
-    return this.issueToken(user, distributor);
+    const restored = this.restore(user);
+    if (restored) await this.users.getEntityManager().flush();
+    return { ...this.issueToken(user, distributor), restored };
+  }
+
+  /** Signing in to an account deleted in the app makes it active again. True if it was deleted. */
+  private restore(user: User): boolean {
+    if (!user.deletedAt) return false;
+    user.deletedAt = undefined;
+    return true;
+  }
+
+  /** DELETE /auth/account: soft delete; all data is kept, and signing in again restores it. */
+  async deleteAccount(uid: string) {
+    const user = await this.users.findOne({ uid });
+    if (!user) throw new UnauthorizedException('User account not found');
+    user.deletedAt = new Date();
+    await this.users.getEntityManager().flush();
+    return { message: 'Account deleted' };
   }
 
   /** Login for admin accounts only. */

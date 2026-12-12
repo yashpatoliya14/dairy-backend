@@ -83,6 +83,12 @@ export class JwtAuthGuard implements CanActivate {
         'Your account has been deactivated. Please contact support.',
       );
     }
+    // Deleted in the app: tokens on other phones stop working until the owner signs in again.
+    if (user.deletedAt) {
+      throw new UnauthorizedException(
+        'This account was deleted. Sign in again to restore it.',
+      );
+    }
 
     if (this.distributors) {
       if (payload.did) {
