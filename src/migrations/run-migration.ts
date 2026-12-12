@@ -18,7 +18,23 @@ export async function runMigration() {
   console.log(
     'Running migration: creating message_logs and payment_entries tables...',
   );
-  await client.query(`
+  const failed = await runEach(client, SCHEMA_SQL);
+
+  // Launch plan catalog, only when there is none yet (admins edit it in the admin panel).
+  await client.query(
+    'INSERT INTO public.plan_catalog (id, config) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
+    [JSON.stringify(DEFAULT_CATALOG)],
+  );
+
+  console.log(
+    failed
+      ? `Migration finished: ${failed} step(s) failed, see the errors above.`
+      : 'Migration completed successfully.',
+  );
+  await client.end();
+}
+
+const SCHEMA_SQL = `
     -- Was daily_message_logs; renamed in place (data kept) before the CREATE below can make an empty one.
     ALTER TABLE IF EXISTS public.daily_message_logs RENAME TO message_logs;
     CREATE TABLE IF NOT EXISTS public.message_logs (
@@ -258,16 +274,37 @@ export async function runMigration() {
     UPDATE public.users 
     SET role = 'admin' 
     WHERE LOWER(email) IN ('hareshsambad426@gmail.com', 'yashpatoliya14@gmail.com');
-  `);
+`;
 
-  // Launch plan catalog, only when there is none yet (admins edit it in the admin panel).
-  await client.query(
-    'INSERT INTO public.plan_catalog (id, config) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
-    [JSON.stringify(DEFAULT_CATALOG)],
-  );
+/** The schema SQL as single statements (comments dropped; no statement has a ';' inside it). */
+export function schemaStatements(sql = SCHEMA_SQL): string[] {
+  return sql
+    .replace(/--.*$/gm, '')
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
-  console.log('Migration completed successfully.');
-  await client.end();
+/**
+ * Runs each statement on its own. Sent as one query they were one transaction, so a single statement
+ * that failed on a database's data rolled back every other change, new columns included.
+ */
+export async function runEach(
+  client: { query: (sql: string) => Promise<unknown> },
+  sql: string,
+): Promise<number> {
+  let failed = 0;
+  for (const statement of schemaStatements(sql)) {
+    try {
+      await client.query(statement);
+    } catch (err) {
+      failed++;
+      console.error(
+        `[Migration] Step failed, the others still ran: ${statement.replace(/\s+/g, ' ').slice(0, 200)}\n  ${(err as Error).message}`,
+      );
+    }
+  }
+  return failed;
 }
 
 if (
