@@ -25,14 +25,16 @@ export interface AppVersionCheckResult extends AppVersionInfo {
 
 /** Newest Dev (test) build, offered by the dev server: DairyDesk_v<version>_Dev.apk in apk-releases. */
 const DEV = {
-  version: '1.1.43',
-  build: 105,
-  apk: 'DairyDesk_v1.1.43_Dev.apk',
+  version: '1.1.44',
+  build: 106,
+  apk: 'DairyDesk_v1.1.44_Dev.apk',
   size: '71.4 MB',
 };
 
 /** What's new in the newest Dev (test) build, shown by the dev server's update screen. */
 const DEV_NOTES =
+  '• Choose a plan: "Current plan" shows only on the period you bought (a monthly plan is no longer marked on Yearly)\n' +
+  '• New plan cards: plan icon, clear price panel with the yearly saving, and a highlighted ring on the plan you pick\n' +
   '• Home: new header with the Dairy Desk logo and a good morning / afternoon / evening greeting\n' +
   '• Voice entry: tap the mic to speak, tap again to stop. It listens once per tap, so no repeated beeps\n' +
   '• Customers: "+ Entry" is on the left of every card, a smaller Add customer button, and a new quick menu (⋮)\n' +
@@ -115,7 +117,7 @@ const DEV_NOTES =
   '• Saving an entry now gives a short vibration and a green tick\n' +
   '• If an entry is not saved (or there is no internet), the phone buzzes twice\n' +
   '• Future updates download inside the app\n' +
-  '• Release APK: DairyDesk_v1.1.43_Dev.apk';
+  '• Release APK: DairyDesk_v1.1.44_Dev.apk';
 
 /** App version and update info for the mobile app. */
 @Injectable()
